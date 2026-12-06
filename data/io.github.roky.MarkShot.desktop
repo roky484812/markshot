@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MarkShot
+GenericName=Screenshot Tool
+Comment=Capture, annotate and share screenshots
+Exec=markshot
+Icon=io.github.roky.MarkShot
+Terminal=false
+Categories=Utility;GTK;
+Keywords=screenshot;capture;screen;snip;annotate;print;
+StartupNotify=true

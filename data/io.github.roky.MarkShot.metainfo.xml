@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.roky.MarkShot</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>MarkShot</name>
+  <summary>Capture, annotate and share screenshots</summary>
+  <developer id="io.github.roky">
+    <name>Hasanuzzaman Roky</name>
+  </developer>
+  <description>
+    <p>
+      MarkShot is a screenshot tool inspired by KDE Spectacle. Capture a region,
+      a screen or a window, copy it straight to the clipboard, or annotate it
+      with arrows, shapes, text and blur before saving.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.roky.MarkShot.desktop</launchable>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.0.1" date="2026-12-06">
+      <description>
+        <p>Initial packaging skeleton.</p>
+      </description>
+    </release>
+  </releases>
+</component>
