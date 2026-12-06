@@ -194,6 +194,7 @@ markshot/                                    ← git repo root
 │   ├── cli.rs                               ← clap definitions (§5 CLI)
 │   ├── service.rs                           ← background mode, tray lifecycle
 │   ├── settings.rs                          ← typed gio::Settings wrapper
+│   ├── autostart.rs                         ← "Start on login" (XDG autostart override)
 │   ├── tray.rs                              ← ksni tray (own thread) → async-channel
 │   ├── capture/
 │   │   ├── mod.rs                           ← CaptureService, Mode enum, Backend trait
@@ -230,7 +231,7 @@ markshot/                                    ← git repo root
 │   │   └── pipeline.rs                      ← gstreamer pipewiresrc → webm/mp4
 │   └── prefs/
 │       ├── mod.rs
-│       └── dialog.rs                        ← adw::PreferencesDialog (all pages)
+│       └── window.rs                        ← Preferences window (adw::ApplicationWindow + PreferencesPages)
 ├── resources/
 │   ├── resources.gresource.xml
 │   ├── style.css
@@ -378,7 +379,7 @@ the result is **exactly one file**.
 markshot                       open launcher (starts service if needed)
 markshot --background          start resident service only (autostart)
 markshot --launcher            open launcher overlay
-markshot --region | --screen | --window | --active-window
+markshot --region | --screen | --monitor | --window | --active-window
 markshot --copy-region | --copy-screen        Quick Copy, no file
 markshot --delay 5 --screen    any mode with delay
 markshot --editor FILE.png     open an image in the editor
@@ -452,12 +453,21 @@ Tasks
    Delay ▸ · Open Screenshots Folder · Preferences · Quit.
    Clicks send an `Action` over `async_channel` to the main thread.
 4. `service.rs` starts or stops the tray on `changed::show-tray-icon`.
-5. `prefs/dialog.rs`: `adw::PreferencesDialog`, starting with the **General**
+5. `prefs/window.rs`: a Preferences window (`adw::ApplicationWindow` with
+   `adw::PreferencesPage`s; a standalone window works without a parent, which a
+   tray-only app needs), starting with the **General**
    page, bound with `settings.bind(...)`. Detect a missing tray host
    (no `org.kde.StatusNotifierWatcher` on D-Bus, checked via `zbus`) and show an
    `adw::Banner` with the fix (install `gnome-shell-extension-appindicator`).
 
-Files: `src/{app,cli,service,settings,tray}.rs`, `src/prefs/`, `data/*.desktop`, gschema
+Files: `src/{app,cli,service,settings,tray,autostart}.rs`, `src/prefs/`, `data/*.desktop`, gschema
+
+Implementation notes (as built):
+- The CLI is parsed by clap in the starting process; the command is forwarded
+  to the running instance as a GAction (`app.capture` with `(mode, copy_only, delay)`,
+  `app.launcher`, `app.preferences`, `app.quit`, …). Forwarding takes ~35 ms.
+- `make run` sets `MARKSHOT_ICON_DIR` so the tray icon is found before the app is installed.
+- Capture actions show a "Coming soon" notification until their phase lands.
 
 Done when: after install + login, the icon appears in the top bar; the
 Preferences switch hides and shows it instantly; `markshot --quit` stops everything.
@@ -785,7 +795,7 @@ main ──●──●──────●──────●─────
 | Phase | Branch | Main files committed | Tag |
 |---|---|---|---|
 | 0 | `main` | `PLAN.md`, `README.md`, `LICENSE`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `Makefile`, `packaging/`, `data/`, `src/{main,app}.rs`, `.github/workflows/ci.yml` | — |
-| 1 | `phase-1-skeleton` | `src/{app,cli,service,settings,tray}.rs`, `src/prefs/`, `data/` | `v0.1.0` |
+| 1 | `phase-1-skeleton` | `src/{app,cli,service,settings,tray,autostart}.rs`, `src/prefs/`, `data/` | `v0.1.0` |
 | 2 | `phase-2-capture` | `src/capture/{mod,portal,geometry,x11}.rs`, `src/output/` | `v0.2.0` |
 | 3 | `phase-3-region` | `src/overlay/{window,region,action_bar}.rs`, `resources/style.css` | `v0.3.0` |
 | 4 | `phase-4-options` | `src/overlay/countdown.rs`, `src/capture/mod.rs`, `src/prefs/` | `v0.4.0` |
