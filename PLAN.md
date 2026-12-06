@@ -1,0 +1,821 @@
+# MarkShot — a Spectacle-style screenshot app for Debian-based Linux
+
+A standalone desktop app (**not** a GNOME Shell extension), written in **Rust**,
+that recreates the KDE Spectacle workflow: a tray icon in the top bar, a
+launcher opened by a shortcut (like GNOME's native `Print` screenshot UI),
+region / screen / window capture, Quick Copy straight to the clipboard, an
+annotation editor and save / copy / share actions.
+
+**Deliverable:** `make deb` produces **one file** —
+`dist/markshot_<version>-1_amd64.deb` — installed with
+`sudo apt install ./dist/markshot_<version>-1_amd64.deb`.
+
+| | |
+|---|---|
+| Primary target | Ubuntu 26.04 (GNOME 50, Wayland) — the dev machine |
+| Also supported | Ubuntu 24.04+, Debian 13+, Linux Mint 22+, Pop!_OS 24.04+, Zorin 18+ (GNOME, KDE Plasma, Cinnamon, Xfce; Wayland and X11) |
+| Not supported | Debian 12 / Ubuntu 22.04 (libadwaita too old, < 1.5) |
+| Language | **Rust** (stable, edition 2024, MSRV 1.92) |
+| UI | **gtk4-rs + libadwaita-rs** (native GNOME look) |
+| Build / package | `cargo` + **`cargo-deb`** → single `.deb` |
+| App ID | `io.github.roky.MarkShot` · package name `markshot` · binary `/usr/bin/markshot` · licence GPL-3.0-or-later |
+
+### Why this Rust stack
+- **One native binary** (`/usr/bin/markshot`) with a cold start of about
+  100 ms. The tray runs in the same process (pure-Rust `ksni`), so there's no
+  helper process and no GTK3.
+- **`cargo-deb`** turns `Cargo.toml` metadata into a single `.deb`.
+  `dpkg-shlibdeps` works out the library dependencies automatically.
+- Mature crates for every hard part: `ashpd` (desktop portals), `zbus` (D-Bus),
+  `image` (PNG/JPEG/WebP encoding with no extra system loaders), `gstreamer-rs`
+  (recording), `x11rb` (X11 fallback).
+- Trade-off: a Rust `.deb` is **architecture-specific**. `make deb` on this
+  machine builds the amd64 file; CI also builds arm64 for releases. You still
+  download and install just one file.
+
+### Crates
+
+| Purpose | Crate |
+|---|---|
+| UI | `gtk4` 0.11 (feature `v4_14`), `libadwaita` 0.9 (feature `v1_5`), `gdk4`, `gio`, `glib`, `cairo-rs` |
+| Resources | `glib-build-tools` (in `build.rs`, bundles CSS and icons into a GResource) |
+| Portals (Screenshot, ScreenCast, GlobalShortcuts, host registry) | `ashpd` (feature `gtk4`) |
+| D-Bus (GNOME helper, Shell.Extensions, FileManager1, keybindings) | `zbus` |
+| Tray icon (StatusNotifierItem) | `ksni` |
+| CLI | `clap` (derive) |
+| Image encode / crop / blur | `image` |
+| Recording (cargo feature `recording`) | `gstreamer`, `gstreamer-video`, `gstreamer-app` |
+| X11 fallback (cargo feature `x11`) | `x11rb` |
+| Filename templates | `chrono` |
+| i18n | `gettext-rs` |
+| Errors / logging | `anyhow`, `thiserror`, `tracing`, `tracing-subscriber` |
+| Thread → GTK messaging | `async-channel` |
+
+---
+
+## 1. Feature parity checklist (Spectacle → MarkShot)
+
+| Feature | MarkShot | Phase |
+|---|---|---|
+| Tray icon in the top bar (toggle in settings) | ✅ | 1 |
+| Rectangular region (frozen screen, resize handles, magnifier) | ✅ | 3 |
+| All screens / Current screen | ✅ | 2 |
+| Active window / Window under cursor | ✅ (GNOME: optional helper, see §2.4) | 6 |
+| **Quick Copy**: clipboard only, no file, no editor | ✅ | 2, 3 & 5 |
+| **Copy button beside Capture** on the selection's action bar | ✅ | 3 |
+| **Launcher opened by one shortcut** (like native `Print`) | ✅ | 5 |
+| Global shortcuts (Print takeover, Ctrl+Print, …) | ✅ | 5 |
+| Capture delay + countdown | ✅ | 4 |
+| Include mouse pointer | ⚠️ limited on Wayland (see §2.5) | 4 |
+| Remember last region | ✅ | 3 |
+| Annotate: arrow, line, rect, ellipse, pen, highlighter, text, number stamps, blur/pixelate, crop, undo/redo | ✅ | 7 |
+| Save / Save As / auto-save / filename template / PNG·JPG·WebP | ✅ | 2 & 8 |
+| Open with… / drag image out / copy file path | ✅ | 8 |
+| Notification with Open / Show in Folder / Annotate | ✅ | 2 |
+| Screen recording | ✅ via portal + GStreamer | 9 |
+| OCR, pin to screen | optional | 11 |
+
+---
+
+## 2. Architecture
+
+```
+                        ┌───────────────────────────────┐
+  GNOME custom keys ───▶│ markshot --launcher / --region│  (same binary; forwards the
+  tray menu clicks  ───▶│  --copy-region / --editor f…  │   request to the running
+                        └──────────────┬────────────────┘   instance via GApplication D-Bus)
+                                       ▼
+┌──────────── markshot (resident background service, adw::Application) ──────────┐
+│  main thread (GLib main loop)                                                   │
+│   CaptureService ── backends: PortalBackend (ashpd, default) ·                  │
+│                               GnomeHelperBackend (zbus) · X11Backend (x11rb)    │
+│   Overlay (fullscreen frozen window per monitor)                                │
+│     ├─ RegionSelector + ActionBar  [Capture][Copy][Annotate][✕]                 │
+│     ├─ LauncherBar  [Region][Screen][Window] … (Capture)(Copy)(Annotate)        │
+│     └─ Countdown                                                                │
+│   Output: encode (image) · save · clipboard (gdk4) · gio::Notification          │
+│   EditorWindow (gtk4 + cairo)   PreferencesDialog (adw)                         │
+│   ShortcutManager (GNOME custom keybindings · GlobalShortcuts portal)           │
+│                                                                                 │
+│  tray thread (ksni) ──async-channel──▶ main thread actions                      │
+└─────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Async model: portal/D-Bus futures (`ashpd`, `zbus`) are awaited on the GTK
+main context with `glib::spawn_future_local`. The `ksni` tray runs on its own
+thread and sends `Action` enums back over an `async_channel`. Heavy image work
+(encoding, blur) runs in `gio::spawn_blocking`, so the UI never stalls.
+
+### 2.1 Why a resident background service
+- **Wayland clipboard:** clipboard data belongs to the process that set it. If
+  MarkShot exited after a Quick Copy, the image would vanish from the clipboard
+  (unless a clipboard manager grabs it). The resident service keeps it alive.
+- **Instant shortcuts:** a shortcut runs `markshot --launcher`, which hands the
+  request to the running instance. The frozen overlay appears as soon as the
+  portal returns the image.
+- Starts on login via `/etc/xdg/autostart/io.github.roky.MarkShot-autostart.desktop`
+  (runs `markshot --background`). The "Start on login" setting turns this off
+  per user (writes `Hidden=true` to `~/.config/autostart/`).
+
+### 2.2 Capturing on Wayland (the main constraint)
+Normal apps cannot read the screen directly on Wayland. MarkShot uses the
+**xdg-desktop-portal Screenshot API** through `ashpd`
+(`Screenshot::request().interactive(false)`):
+1. Register the app ID with the host portal registry (`ashpd::register_host_app`)
+   so the portal knows it's `io.github.roky.MarkShot` (non-Flatpak apps).
+2. The **first** capture shows a one-time GNOME dialog, "Allow MarkShot to take
+   screenshots?". After that it's silent (stored in the permission store).
+3. The portal returns a PNG of the whole desktop. MarkShot shows it in a
+   fullscreen window on every monitor (the "frozen screen"), and the user
+   selects on top of that. This is the same approach Flameshot uses.
+4. HiDPI / fractional scaling: map logical monitor geometry (`gdk::Monitor`) to
+   physical pixels in the portal image; tested at 100 %, 125 % and 200 %.
+
+On X11 sessions where no portal backend is available, `X11Backend` (`x11rb`)
+grabs the root window instead.
+
+### 2.3 Tray icon in the top bar
+The tray uses **`ksni`** (pure-Rust StatusNotifierItem over D-Bus), inside the
+main binary:
+- Ubuntu: works out of the box (the `ubuntu-appindicators` extension is on by default).
+- Debian GNOME: needs `gnome-shell-extension-appindicator` (a `Recommends:`;
+  the app shows a hint in Preferences if the tray isn't visible).
+- KDE, Cinnamon, Xfce, MATE: native support.
+
+### 2.4 Window capture
+On Wayland, apps can't list windows or their positions. Options, in order:
+1. **GNOME (optional):** the `.deb` also installs a ~100-line helper,
+   `markshot-helper@roky`, to `/usr/share/gnome-shell/extensions/`. GNOME
+   extensions must be written in JavaScript, so this is the only non-Rust
+   code. The helper doesn't capture anything; it only answers D-Bus calls
+   `GetWindows()` (window rectangles in stacking order) and
+   `GetFocusedWindow()`. MarkShot then crops the frozen screenshot.
+   Preferences has a button: **Enable window detection**. This helper is
+   **optional**, and MarkShot works fully without it.
+2. **X11 sessions:** windows are read directly through `x11rb`
+   (`_NET_CLIENT_LIST_STACKING`), so no helper is needed.
+3. **Everything else:** window mode falls back to the portal's interactive
+   mode (the desktop's own picker).
+
+### 2.5 Known Wayland limitations (be honest in the README)
+- **Include pointer:** the portal image has no cursor, and apps can't read the
+  global pointer position. In the frozen overlay MarkShot knows where the
+  pointer is and draws a themed cursor at that spot. For delayed full-screen
+  shots this isn't possible without the GNOME helper.
+- **Clipboard:** on GNOME a surface needs focus to set the clipboard. Quick Copy
+  without UI therefore flashes a small focused toast ("Copied to clipboard") that
+  sets the clipboard and closes. Users see it as feedback.
+- **Global shortcuts:** see Phase 5. GNOME uses custom keybindings, KDE uses
+  the GlobalShortcuts portal, and other desktops need manual setup (documented).
+
+---
+
+## 3. Repository layout (where every file lives)
+
+Project root: `/home/roky/Documents/markshot`
+
+```
+markshot/                                    ← git repo root
+├── PLAN.md                                  ← this file
+├── README.md
+├── LICENSE                                  ← GPL-3.0-or-later
+├── Cargo.toml                               ← deps, features, [package.metadata.deb]
+├── Cargo.lock                               ← committed (it's an application)
+├── rust-toolchain.toml                      ← pins stable toolchain + clippy/rustfmt
+├── build.rs                                 ← compiles GResource (CSS, icons) + dev gschema
+├── Makefile                                 ← run / test / lint / deb / clean
+├── .gitignore                               ← target/, dist/, *.deb
+├── .github/workflows/
+│   ├── ci.yml                               ← fmt + clippy + test + build .deb on push
+│   └── release.yml                          ← on tag v*: build amd64 + arm64 .deb → GitHub Release
+├── src/
+│   ├── main.rs                              ← entry: tracing init, run adw::Application
+│   ├── app.rs                               ← Application subclass, actions, single instance
+│   ├── cli.rs                               ← clap definitions (§5 CLI)
+│   ├── service.rs                           ← background mode, tray lifecycle
+│   ├── settings.rs                          ← typed gio::Settings wrapper
+│   ├── tray.rs                              ← ksni tray (own thread) → async-channel
+│   ├── capture/
+│   │   ├── mod.rs                           ← CaptureService, Mode enum, Backend trait
+│   │   ├── portal.rs                        ← ashpd Screenshot + host registration
+│   │   ├── gnome_helper.rs                  ← zbus proxy to optional helper extension
+│   │   ├── x11.rs                           ← x11rb fallback (feature "x11")
+│   │   └── geometry.rs                      ← monitor/scale mapping (pure, unit-tested)
+│   ├── overlay/
+│   │   ├── mod.rs
+│   │   ├── window.rs                        ← fullscreen frozen window per monitor
+│   │   ├── region.rs                        ← selection, handles, keyboard, magnifier
+│   │   ├── action_bar.rs                    ← [Capture][Copy][Annotate][✕]
+│   │   ├── launcher_bar.rs                  ← mode panel (Region/Screen/Window…)
+│   │   └── countdown.rs
+│   ├── output/
+│   │   ├── mod.rs
+│   │   ├── encode.rs                        ← image crate: PNG/JPEG/WebP
+│   │   ├── save.rs
+│   │   ├── clipboard.rs                     ← gdk4 clipboard + focused "Copied" toast
+│   │   ├── notify.rs                        ← gio::Notification + actions
+│   │   └── filename.rs                      ← template expansion (pure, unit-tested)
+│   ├── shortcuts/
+│   │   ├── mod.rs
+│   │   ├── gnome.rs                         ← writes GNOME custom keybindings
+│   │   ├── portal.rs                        ← GlobalShortcuts portal (KDE etc.)
+│   │   └── takeover.rs                      ← back up / restore GNOME Print keys
+│   ├── editor/
+│   │   ├── mod.rs  window.rs  canvas.rs  history.rs  export.rs
+│   │   └── tools/ (mod.rs arrow.rs line.rs rect.rs ellipse.rs freehand.rs
+│   │              highlighter.rs text.rs counter.rs blur.rs crop.rs)
+│   ├── recorder/                            ← phase 9 (feature "recording")
+│   │   ├── mod.rs
+│   │   ├── screencast.rs                    ← ashpd ScreenCast + restore token
+│   │   └── pipeline.rs                      ← gstreamer pipewiresrc → webm/mp4
+│   └── prefs/
+│       ├── mod.rs
+│       └── dialog.rs                        ← adw::PreferencesDialog (all pages)
+├── resources/
+│   ├── resources.gresource.xml
+│   ├── style.css
+│   └── icons/                               ← tool icons used inside the app
+├── data/
+│   ├── io.github.roky.MarkShot.desktop
+│   ├── io.github.roky.MarkShot-autostart.desktop
+│   ├── io.github.roky.MarkShot.gschema.xml
+│   ├── io.github.roky.MarkShot.metainfo.xml
+│   ├── io.github.roky.MarkShot.service      ← D-Bus activation
+│   └── icons/hicolor/{scalable,symbolic}/apps/…svg
+├── helper-extension/                        ← OPTIONAL GNOME window-geometry helper (JS)
+│   └── markshot-helper@roky/ (metadata.json, extension.js)
+├── packaging/
+│   ├── debian/ (copyright, changelog)       ← DEP-5 copyright + Debian changelog; dpkg triggers do schemas/icons
+│   ├── Containerfile                        ← ubuntu:24.04 build image (oldest supported)
+│   └── build-deb.sh                         ← cargo deb inside container → dist/*.deb
+├── po/                                      ← translations (phase 10)
+└── tests/
+    └── cli.rs                               ← integration tests (CLI parsing, filename)
+```
+
+Unit tests live next to the code in `#[cfg(test)] mod tests`
+(`filename.rs`, `geometry.rs`, `history.rs`, `encode.rs`).
+
+Installed layout (inside the `.deb`):
+
+```
+/usr/bin/markshot
+/usr/share/applications/io.github.roky.MarkShot.desktop
+/etc/xdg/autostart/io.github.roky.MarkShot-autostart.desktop
+/usr/share/glib-2.0/schemas/io.github.roky.MarkShot.gschema.xml
+/usr/share/dbus-1/services/io.github.roky.MarkShot.service
+/usr/share/metainfo/io.github.roky.MarkShot.metainfo.xml
+/usr/share/icons/hicolor/…/io.github.roky.MarkShot*.svg
+/usr/share/gnome-shell/extensions/markshot-helper@roky/   (optional helper)
+/usr/share/doc/markshot/copyright, changelog.gz
+```
+
+---
+
+## 4. Single `.deb` packaging (cargo-deb)
+
+`Cargo.toml`:
+
+```toml
+[package.metadata.deb]
+name = "markshot"
+maintainer = "Roky"
+copyright = "2026, Roky"
+section = "graphics"
+priority = "optional"
+extended-description = "Spectacle-style screenshot, annotation and screen recording tool."
+depends = "$auto, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend"
+recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-workspace, gstreamer1.0-pipewire, gstreamer1.0-plugins-good"
+suggests = "tesseract-ocr"
+license-file = ["packaging/debian/copyright", "0"]
+changelog = "packaging/debian/changelog"
+assets = [
+  ["target/release/markshot", "usr/bin/", "755"],
+  ["data/io.github.roky.MarkShot.desktop", "usr/share/applications/", "644"],
+  ["data/io.github.roky.MarkShot-autostart.desktop", "etc/xdg/autostart/", "644"],
+  ["data/io.github.roky.MarkShot.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
+  ["data/io.github.roky.MarkShot.metainfo.xml", "usr/share/metainfo/", "644"],
+  ["data/io.github.roky.MarkShot.service", "usr/share/dbus-1/services/", "644"],
+  ["data/icons/hicolor/**/*", "usr/share/icons/hicolor/", "644"],
+  ["helper-extension/markshot-helper@roky/*", "usr/share/gnome-shell/extensions/markshot-helper@roky/", "644"],
+]
+```
+
+`$auto` makes `dpkg-shlibdeps` add `libgtk-4-1`, `libadwaita-1-0`,
+`libglib2.0-0`, `libgstreamer1.0-0`, `libc6 (>= …)` and so on with the correct
+minimum versions.
+
+**Build in an Ubuntu 24.04 container.** `dpkg-shlibdeps` records the
+library versions of the machine the `.deb` was built on. A `.deb` built on
+Ubuntu 26.04 would demand 26.04's glibc and GTK and refuse to install on
+24.04 or Debian 13. So:
+
+- `make deb`: builds inside `packaging/Containerfile` (`ubuntu:24.04` + Rust +
+  `libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev
+  libgstreamer-plugins-base1.0-dev pkg-config` + `cargo-deb`) using podman or
+  docker. Output: `dist/markshot_<ver>-1_amd64.deb`, which works on every
+  supported distro.
+- `make deb-local`: runs `cargo deb` directly on the host. It's faster, but the
+  result only runs on Ubuntu 26.04 or newer. Use it for quick testing.
+
+`build-deb.sh` copies only the `.deb` from `target/debian/` into `dist/`, so
+the result is **exactly one file**.
+
+- Install with **`sudo apt install ./markshot_X-1_amd64.deb`**. `apt` pulls
+  dependencies automatically, whereas `dpkg -i` does not.
+- Schemas, icon cache and desktop database are refreshed by **dpkg triggers**,
+  so maintainer scripts stay tiny.
+- `postrm purge`: removes only system files. Per-user settings and keybindings
+  can't be touched from `postrm`, so the app offers **Preferences → Reset
+  shortcuts** and `markshot --reset-shortcuts`, and the README tells users to
+  run it before uninstalling if they took over the Print key.
+- Release profile: `lto = "thin"`, `codegen-units = 1`, `strip = true`,
+  `opt-level = 3`, giving a small, fast binary.
+
+---
+
+## 5. Settings (GSettings schema `io.github.roky.MarkShot`)
+
+| Key | Type | Default | Prefs page |
+|---|---|---|---|
+| `show-tray-icon` | b | `true` | General → "Show in top bar" |
+| `start-on-login` | b | `true` | General |
+| `run-in-background` | b | `true` | General (stay resident after closing windows) |
+| `tray-click-action` | s | `'open-launcher'` | General (open launcher / capture default / menu) |
+| `default-mode` | s | `'region'` | General |
+| `capture-backend` | s | `'auto'` | Advanced (auto / portal / gnome-helper / x11) |
+| `capture-delay` | i | `0` | Capture |
+| `include-pointer` | b | `false` | Capture |
+| `include-decorations` / `include-shadow` | b | `true` / `false` | Capture (window mode) |
+| `remember-last-region` | b | `false` | Capture |
+| `last-region` | (iiii) | `(0,0,0,0)` | hidden |
+| `show-magnifier` | b | `true` | Capture |
+| `after-capture` | s | `'editor'` | After capture (editor / save / copy / save-and-copy) |
+| `copy-to-clipboard` | b | `true` | After capture |
+| `show-notification` | b | `true` | After capture |
+| `region-enter-action` | s | `'capture'` | Quick Copy (Enter = capture / copy) |
+| `copy-feedback` | s | `'toast'` | Quick Copy (toast / notification / none) |
+| `show-action-bar` | b | `true` | Quick Copy |
+| `auto-save` | b | `true` | Save |
+| `save-directory` | s | `''` (→ `~/Pictures/Screenshots`) | Save |
+| `filename-template` | s | `'Screenshot_%Y%m%d_%H%M%S'` | Save (live preview) |
+| `image-format` / `jpeg-quality` | s / i | `'png'` / `90` | Save |
+| `launcher-remember-mode` / `launcher-last-mode` | b / s | `true` / `'region'` | Shortcuts / hidden |
+| `takeover-print-key` | b | `false` | Shortcuts |
+| `gnome-keys-backup` | a{sas} | `{}` | hidden (original GNOME Print bindings) |
+| `shortcut-open-launcher` | s | `'<Super><Shift>s'` | Shortcuts (+ `Print` with takeover) |
+| `shortcut-region` | s | `'<Super><Shift>Print'` | Shortcuts |
+| `shortcut-screen` | s | `'<Shift>Print'` | Shortcuts (takeover only) |
+| `shortcut-window` | s | `'<Alt>Print'` | Shortcuts (takeover only) |
+| `shortcut-copy-region` | s | `'<Ctrl>Print'` | Shortcuts |
+| `shortcut-copy-screen` | s | `'<Ctrl><Shift>Print'` | Shortcuts |
+| `editor-last-color` / `-width` / `-font` | s / d / s | … | hidden |
+| `record-format` / `record-framerate` | s / i | `'webm'` / `30` | Recording |
+
+### CLI (`src/cli.rs`, clap; used by shortcuts, the tray and scripts)
+
+```
+markshot                       open launcher (starts service if needed)
+markshot --background          start resident service only (autostart)
+markshot --launcher            open launcher overlay
+markshot --region | --screen | --window | --active-window
+markshot --copy-region | --copy-screen        Quick Copy, no file
+markshot --delay 5 --screen    any mode with delay
+markshot --editor FILE.png     open an image in the editor
+markshot --preferences
+markshot --reset-shortcuts     remove MarkShot keybindings, restore GNOME Print keys
+markshot --quit
+```
+
+---
+
+## 6. Phases
+
+Each phase: goal → tasks → files → done when → commits.
+
+### Phase 0: Toolchain, repository, and an installable "hello" `.deb`
+
+**Goal:** prove the build and packaging path on day one.
+
+Tasks
+1. Dev machine setup (one time):
+   `rustup` (stable + clippy + rustfmt);
+   `sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev podman`;
+   `cargo install cargo-deb`.
+2. `git init -b main`; `cargo init --name markshot`; add `LICENSE`,
+   `.gitignore`, `README.md`, `PLAN.md`, `rust-toolchain.toml`.
+3. `main.rs` + `app.rs`: an `adw::Application` that opens an empty
+   `adw::ApplicationWindow`. Add `data/` files (desktop, gschema, icon) and `build.rs`.
+4. `[package.metadata.deb]` in `Cargo.toml`, plus `packaging/Containerfile`,
+   `packaging/build-deb.sh` and `packaging/debian/{copyright,changelog}` (maintainer scripts only if a later phase needs them).
+5. `Makefile`:
+   - `make run`: `cargo run` with `GSETTINGS_SCHEMA_DIR` pointing at the schema compiled by `build.rs`
+   - `make test`: `cargo test`
+   - `make lint`: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
+   - `make deb`: container build → `dist/markshot_<ver>-1_amd64.deb`
+   - `make deb-local`: host `cargo deb` (for this machine only)
+   - `make install-deb`: `sudo apt install ./dist/*.deb`
+   - `make clean`
+6. Version is defined once in `Cargo.toml` (`version = "0.0.1"`); cargo-deb reads it.
+7. `.github/workflows/ci.yml` on `ubuntu-24.04`: fmt, clippy, test,
+   `cargo deb`, upload the `.deb` as an artifact (cache `~/.cargo` and `target/`).
+
+Done when: `make deb && sudo apt install ./dist/markshot_0.0.1-1_amd64.deb`
+makes "MarkShot" appear in the app grid and open a window; `sudo apt remove markshot`
+removes it cleanly; lintian has no errors; the same `.deb` installs in an
+Ubuntu 24.04 container.
+
+Commits (on `main`):
+- `chore: initialize cargo project with license, gitignore and plan`
+- `feat(app): add minimal libadwaita application window`
+- `build(deb): add cargo-deb metadata and ubuntu 24.04 container build`
+- `build: add Makefile for run, test, lint and deb`
+- `ci: fmt, clippy, test and build .deb on push`
+
+---
+
+### Phase 1: App skeleton, background service, tray icon, Preferences
+
+**Goal:** MarkShot runs in the background with a top-bar icon that the
+"Show in top bar" switch toggles live.
+
+Tasks
+1. `app.rs`: `adw::Application` with `ApplicationFlags::HANDLES_COMMAND_LINE`;
+   `cli.rs` parses the arguments with clap inside the `command-line` handler;
+   second invocations are forwarded to the running instance; `hold()` in
+   background mode. Each action is a `gio::SimpleAction`
+   (`app.capture-region`, `app.copy-screen`, …).
+2. Autostart desktop file + "Start on login" setting.
+3. `tray.rs`: `ksni::Tray` implementation on its own thread, with menu:
+   Open MarkShot… · Rectangular Region · All Screens · Current Screen ·
+   Active Window · Window Under Cursor · **Quick Copy ▸** (Region / Screen) ·
+   Delay ▸ · Open Screenshots Folder · Preferences · Quit.
+   Clicks send an `Action` over `async_channel` to the main thread.
+4. `service.rs` starts or stops the tray on `changed::show-tray-icon`.
+5. `prefs/dialog.rs`: `adw::PreferencesDialog`, starting with the **General**
+   page, bound with `settings.bind(...)`. Detect a missing tray host
+   (no `org.kde.StatusNotifierWatcher` on D-Bus, checked via `zbus`) and show an
+   `adw::Banner` with the fix (install `gnome-shell-extension-appindicator`).
+
+Files: `src/{app,cli,service,settings,tray}.rs`, `src/prefs/`, `data/*.desktop`, gschema
+
+Done when: after install + login, the icon appears in the top bar; the
+Preferences switch hides and shows it instantly; `markshot --quit` stops everything.
+
+Commits (branch `phase-1-skeleton` → merge, tag `v0.1.0`):
+- `feat(app): add single-instance application with clap CLI and background mode`
+- `feat(tray): add ksni tray icon with capture menu`
+- `feat(prefs): add preferences dialog with show-in-top-bar toggle`
+- `feat(app): add autostart and start-on-login setting`
+
+---
+
+### Phase 2: Capture backend and basic output
+
+**Goal:** full-screen and current-monitor capture via the portal, saved,
+copied and notified, plus Quick Copy for the screen.
+
+Tasks
+1. `capture/portal.rs`: `ashpd::register_host_app`, then
+   `Screenshot::request().interactive(false).send().await`. Load the returned
+   URI into `gdk::Texture` (display) and `image::RgbaImage` (processing).
+2. `capture/geometry.rs`: monitor layout and scale → pixel rectangles (pure, unit-tested).
+3. `capture/mod.rs`: `Backend` trait; modes `Screen` (all monitors) and
+   `Monitor` (the one under the pointer, falling back to the primary).
+4. `output/filename.rs`: `%Y %m %d %H %M %S` (chrono), `%N` counter, `%%`;
+   sanitized; no overwrite (`_1`, `_2`).
+5. `output/encode.rs` + `output/save.rs`: encode PNG in `gio::spawn_blocking`;
+   default folder `~/Pictures/Screenshots` (`glib::user_special_dir`), created if missing.
+6. `output/clipboard.rs`: `gdk::Clipboard::set_texture`, done from a focused
+   surface. `CopiedToast` is a small focused window that sets the clipboard,
+   shows "Copied to clipboard" for about 1.2 s and closes.
+7. `output/notify.rs`: `gio::Notification` with a thumbnail and the actions
+   `app.open-file`, `app.show-in-folder` (`org.freedesktop.FileManager1.ShowItems`
+   via zbus) and `app.annotate`.
+8. **Quick Copy screen** (`--copy-screen`): capture, then clipboard only. It never
+   writes a file and ignores `auto-save` / `after-capture`.
+9. `capture/x11.rs` (feature `x11`): `x11rb` `GetImage` fallback for X11
+   sessions without a portal backend.
+
+Done when: `markshot --screen` saves a correct PNG on a 2-monitor setup with
+fractional scaling; `markshot --copy-screen` pastes into another app and
+**creates no file**; the permission prompt appears only on the first run;
+`cargo test` passes.
+
+Commits (branch `phase-2-capture`, tag `v0.2.0`):
+- `feat(capture): add screenshot portal backend with host app registration`
+- `feat(capture): add monitor geometry mapping with tests`
+- `feat(output): encode and save captures with filename templates`
+- `feat(output): copy to clipboard via focused toast`
+- `feat(output): add notifications with open, folder and annotate actions`
+- `feat(capture): add quick-copy screen mode`
+- `feat(capture): add x11rb fallback backend`
+
+---
+
+### Phase 3: Frozen overlay, region selector and action bar
+
+**Goal:** Spectacle-quality region selection with a **Copy button beside Capture**.
+
+Tasks
+1. `overlay/window.rs`: one undecorated `gtk::Window` per monitor,
+   `fullscreen_on_monitor()`, drawing its slice of the frozen image with
+   `gtk::Snapshot` (GPU-accelerated, smooth while dragging).
+2. `overlay/region.rs`: drag to select (can span monitors; the coordinates are
+   global); dim outside the selection; border with 8 resize handles; drag to move;
+   size label; magnifier near the pointer; arrow keys move by 1 px, Shift+arrows
+   resize, Ctrl+A selects the whole monitor, Esc cancels; remember last region.
+   Pure selection maths (hit-testing handles, clamping) is unit-tested.
+3. `overlay/action_bar.rs`: floating bar next to the selection (it flips above
+   or inside near the screen edges and follows moves and resizes):
+
+   ```
+   ┌───────────────────────────────┐
+   │        selected region        │
+   └───────────────────────────────┘
+     [📷 Capture] [⧉ Copy] [✎ Annotate] [✕]
+   ```
+
+   | Button | Key | Result |
+   |---|---|---|
+   | **Capture** | Enter / double-click | normal pipeline (save / editor per `after-capture`) |
+   | **Copy** | **Ctrl+C** | clipboard only, set while the overlay still has focus, then close |
+   | **Annotate** | Ctrl+E | open in editor |
+   | **✕** | Esc | cancel |
+
+   The image is cropped from the frozen screenshot (`image::imageops::crop`),
+   so the bar never appears in it.
+4. `--region` and `--copy-region` (copy mode makes **Copy** the default for Enter).
+
+Files: `src/overlay/{window,region,action_bar}.rs`, `resources/style.css`, `src/capture/mod.rs`
+
+Done when: select, resize, move and keyboard controls work across both monitors;
+Copy pastes correctly with no file written; Esc always closes every overlay window.
+
+Commits (branch `phase-3-region`, tag `v0.3.0`):
+- `feat(overlay): add frozen fullscreen overlay per monitor`
+- `feat(overlay): add region selection with handles, keyboard and magnifier`
+- `feat(overlay): add action bar with Capture, Copy and Annotate buttons`
+- `feat(capture): add region and quick-copy region modes`
+
+---
+
+### Phase 4: Capture options (delay and pointer)
+
+Tasks
+1. `overlay/countdown.rs`: large countdown on the current monitor
+   (`glib::timeout_add_seconds_local`), cancelled with Esc; the capture happens after it.
+2. Delay in the tray menu (0/1/2/3/5/10 s) and in `--delay N`.
+3. Include pointer: draw a themed cursor at the last known pointer position in
+   the overlay (limited on Wayland, see §2.5; exact with the GNOME helper).
+4. **Capture** page in Preferences.
+
+Commits (branch `phase-4-options`, tag `v0.4.0`):
+- `feat(capture): add delay countdown`
+- `feat(capture): add include-pointer option`
+- `feat(prefs): add capture options page`
+
+---
+
+### Phase 5: Launcher (like native `Print`) and global shortcuts
+
+**Goal:** one shortcut opens MarkShot the way `Print` opens GNOME's screenshot UI.
+
+Tasks
+1. `overlay/launcher_bar.rs`: `markshot --launcher` captures and freezes the
+   screen, region selection is active immediately, and a panel appears at the
+   bottom centre:
+
+   ```
+   ┌──────────────────────────────────────────────────────────────────┐
+   │ [▭ Region] [🖵 Screen] [🗔 Window]   ☐ Pointer  ⏱ 0s ▾   [📷|🎥] ✕ │
+   │                  ( ◉ Capture )   [⧉ Copy]   [✎ Annotate]          │
+   └──────────────────────────────────────────────────────────────────┘
+   ```
+
+   - Keys: `R`/`S`/`W` switch mode, `P` toggles the pointer, Enter captures,
+     Ctrl+C copies, Ctrl+E annotates, Esc closes. Pressing the shortcut again closes it.
+   - It reopens in the last-used mode. Delay > 0 closes the panel, counts down, then captures.
+   - The 📷/🎥 toggle is disabled until Phase 9.
+2. `shortcuts/gnome.rs` (GNOME, Ubuntu, Pop, Zorin): create relocatable
+   `gio::Settings` entries under
+   `org.gnome.settings-daemon.plugins.media-keys.custom-keybinding`
+   (`/…/custom-keybindings/markshot-launcher/` etc.) with commands like
+   `markshot --launcher`, and append their paths to `custom-keybindings`. Only
+   MarkShot's own entries are edited; existing custom keys are never touched.
+3. `shortcuts/portal.rs`: `ashpd` GlobalShortcuts portal for KDE Plasma (and
+   newer GNOME as an alternative).
+4. `shortcuts/takeover.rs`: when `takeover-print-key` is on, back up
+   `org.gnome.shell.keybindings` `show-screenshot-ui` / `screenshot` /
+   `screenshot-window` into `gnome-keys-backup`, set them to `[]`, and bind
+   Print to MarkShot. Restore them when the setting is turned off and on
+   `--reset-shortcuts`.
+5. **Shortcuts** page in Preferences: shortcut recorder rows
+   (`gtk::EventControllerKey` → `gtk::accelerator_name`), a conflict warning
+   and "Reset to default".
+
+Default map:
+
+| Shortcut | Action | Needs Print takeover? |
+|---|---|---|
+| **Super+Shift+S** | **Open MarkShot launcher** | no |
+| **Print** | **Open MarkShot launcher** (instead of GNOME's UI) | yes |
+| Shift+Print | Full screen → normal pipeline | yes |
+| Alt+Print | Active window → normal pipeline | yes |
+| Super+Shift+Print | Region selector directly | no |
+| Ctrl+Print | Quick Copy region | no |
+| Ctrl+Shift+Print | Quick Copy current screen | no |
+
+(Super+Shift+S, Ctrl+Print and Ctrl+Shift+Print are free on the dev machine,
+which was checked on Ubuntu 26.04.)
+
+Done when: every shortcut works from any app; the launcher opens in under
+about 300 ms; turning takeover off gives Print back to GNOME.
+
+Commits (branch `phase-5-launcher-shortcuts`, tag `v0.5.0`):
+- `feat(launcher): add launcher panel with region, screen and window modes`
+- `feat(shortcuts): register GNOME custom keybindings for MarkShot actions`
+- `feat(shortcuts): add GlobalShortcuts portal backend for KDE`
+- `feat(shortcuts): optional Print key takeover with backup and restore`
+- `feat(prefs): add shortcuts page with recorder and reset`
+
+---
+
+### Phase 6: Window capture (+ optional GNOME helper)
+
+Tasks
+1. `helper-extension/markshot-helper@roky/extension.js` (JavaScript, the only
+   non-Rust code): exports `io.github.roky.MarkShot.Helper` on the session bus
+   with `GetWindows()` → `a(sbiiii)` (title, focused, x, y, w, h, in stacking
+   order) and `GetPointer()`. It contains no UI and no capture code.
+2. Package it via `cargo-deb` assets to `/usr/share/gnome-shell/extensions/`.
+   Preferences has an **Enable window detection** button that calls
+   `org.gnome.Shell.Extensions.EnableExtension` (zbus); the button notes that a
+   newly installed system extension needs one log-out/in to be discovered on Wayland.
+3. `capture/gnome_helper.rs`: a `#[zbus::proxy]` for the helper; window
+   rectangles → hover highlight in the overlay's Window mode; Active Window =
+   the focused rectangle.
+4. On X11, window rectangles come from `x11rb` (`_NET_CLIENT_LIST_STACKING`).
+5. Everywhere else, window mode falls back to `Screenshot::request().interactive(true)`.
+6. Decorations and shadow options (frame rectangle vs. buffer rectangle) where known.
+
+Commits (branch `phase-6-window`, tag `v0.6.0`):
+- `feat(helper): add optional GNOME helper exposing window geometry`
+- `feat(capture): add window and active-window modes using helper or X11`
+- `feat(capture): fall back to interactive portal for window mode`
+
+---
+
+### Phase 7: Annotation editor
+
+Tasks
+1. `editor/window.rs`: `adw::ApplicationWindow`, header bar, tool bar, zoom
+   (Ctrl+scroll, fit, 100 %), pan.
+2. `editor/canvas.rs`: `gtk::DrawingArea` + `cairo-rs`; the base image plus a
+   `Vec<Annotation>` (enum of vector shapes), so everything stays editable and
+   exports at full resolution by re-rendering onto a `cairo::ImageSurface`.
+3. Tools (`editor/tools/`, a `Tool` trait with `press / drag / release / draw / hit_test`):
+   select/move/resize/delete, arrow, line, rectangle, ellipse, pen, highlighter,
+   text, number stamps, blur (`image::imageops::blur` on the region), pixelate, crop.
+4. Colour (`gtk::ColorDialogButton`), stroke width, font
+   (`gtk::FontDialogButton`) and shadow; the last choices are remembered.
+5. `editor/history.rs`: command-pattern undo/redo (Ctrl+Z / Ctrl+Shift+Z), unit-tested.
+6. Actions: Copy (Ctrl+C), Save (Ctrl+S), Save As (`gtk::FileDialog`),
+   Open With (`gtk::FileLauncher`), New Screenshot (opens the launcher), and a
+   guard against closing with unsaved changes.
+7. Wire up `after-capture = 'editor'`, the notification's Annotate action and `markshot --editor FILE`.
+
+Commits (branch `phase-7-editor`, tag `v0.7.0`), one commit per tool:
+- `feat(editor): add editor window and image canvas with zoom`
+- `feat(editor): add undo/redo history`
+- `feat(editor): add shape tools (arrow, line, rectangle, ellipse)`
+- `feat(editor): add pen and highlighter tools`
+- `feat(editor): add text and number stamp tools`
+- `feat(editor): add blur and pixelate tools`
+- `feat(editor): add crop tool`
+- `feat(editor): add copy, save, save-as and open-with actions`
+
+---
+
+### Phase 8: Output workflows and polish
+
+Tasks
+1. PNG, JPEG (with a quality setting) and WebP, all via the `image` crate,
+   so no extra system loaders are needed.
+2. Copy file path; "Save and copy" mode.
+3. Drag the image out of the editor (`gtk::DragSource` with a file URI).
+4. Recent captures (the last 5) in the tray menu.
+5. Preferences pages finalized: General · Capture · After Capture · Quick Copy · Save · Shortcuts · Advanced · About (`adw::AboutDialog`).
+
+Commits (branch `phase-8-output`, tag `v0.8.0`):
+- `feat(output): add jpeg and webp formats`
+- `feat(editor): support dragging images to other apps`
+- `feat(tray): add recent captures submenu`
+- `feat(prefs): finalize preferences pages`
+
+---
+
+### Phase 9: Screen recording (cargo feature `recording`, on by default)
+
+Tasks
+1. `recorder/screencast.rs`: `ashpd` ScreenCast (monitor or window source,
+   `PersistMode::ExplicitlyRevoked` + a saved restore token so the picker isn't
+   shown every time).
+2. `recorder/pipeline.rs`: `gstreamer-rs` pipeline `pipewiresrc fd=… path=…`
+   → `videoconvert` → `vp8enc`/`x264enc` → `webmmux`/`mp4mux` →
+   `~/Videos/Screencasts/`. Region recording uses `videocrop` with the selected rectangle.
+3. Enable the launcher's 📷/🎥 toggle; while recording, the tray icon turns red,
+   shows the elapsed time and has Stop.
+
+Commits (branch `phase-9-recording`, tag `v0.9.0`):
+- `feat(recorder): add screencast portal session with restore token`
+- `feat(recorder): add gstreamer recording pipeline with region crop`
+- `feat(launcher): enable video mode and recording tray state`
+
+---
+
+### Phase 10: Hardening, multi-distro testing, release v1.0
+
+Tasks
+1. Test VMs or live sessions: Ubuntu 24.04 & 26.04 (GNOME), Debian 13 (GNOME
+   and KDE), Kubuntu 26.04, Linux Mint 22 (Cinnamon X11), Xubuntu (Xfce X11).
+   Track the results as a matrix in the README.
+2. Error handling: portal denied → explain and offer to retry; disk full;
+   missing tray host; missing portal backend. No `unwrap()` in non-test code
+   (enforced by `clippy::unwrap_used`).
+3. i18n: `gettext-rs`, `po/markshot.pot` (`xgettext` over `src/`), `make pot`.
+4. AppStream metainfo validated (`appstreamcli validate`), `lintian` clean,
+   and `desktop-file-validate` clean.
+5. `.github/workflows/release.yml`: pushing tag `v1.0.0` builds on
+   `ubuntu-24.04` (amd64) and `ubuntu-24.04-arm` (arm64) and attaches
+   **only** `markshot_1.0.0-1_amd64.deb` and `markshot_1.0.0-1_arm64.deb` to the GitHub Release.
+6. README: install, shortcuts table, Wayland limitations, uninstall steps.
+
+Commits (branch `phase-10-release`, tag **`v1.0.0`**):
+- `fix: handle portal denial and missing backends gracefully`
+- `feat(i18n): add gettext support and translation template`
+- `ci: build and attach amd64 and arm64 .deb to GitHub releases on tag`
+- `docs: complete README with install, usage and limitations`
+- `chore(release): v1.0.0`
+
+---
+
+### Phase 11: Optional extras (after 1.0)
+
+- **OCR:** "Extract text" in the editor → `tesseract` subprocess → clipboard (if installed).
+- **Pin to screen:** a small always-on-top window showing the capture.
+- **Upload / share:** a custom command template (e.g. upload script).
+- **APT repository:** host a signed repo (GitHub Pages) so updates come through `apt upgrade`.
+
+One branch per feature (`feat/ocr` …), tagged `v1.x.0`.
+
+---
+
+## 7. Where to commit (summary)
+
+**Local repo:** `/home/roky/Documents/markshot` (`git init -b main` in Phase 0).
+**Remote (suggested):** a new GitHub repo `github.com/<your-username>/markshot`.
+CI builds the `.deb` on every push, and tags publish it to GitHub Releases.
+
+```
+main ──●──●──────●──────●──────●──────●──────●──────●──────●──────●──────●──▶
+      P0 setup   v0.1   v0.2   v0.3   v0.4   v0.5   v0.6   v0.7   v0.8   v0.9 … v1.0.0
+```
+
+| Phase | Branch | Main files committed | Tag |
+|---|---|---|---|
+| 0 | `main` | `PLAN.md`, `README.md`, `LICENSE`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `Makefile`, `packaging/`, `data/`, `src/{main,app}.rs`, `.github/workflows/ci.yml` | — |
+| 1 | `phase-1-skeleton` | `src/{app,cli,service,settings,tray}.rs`, `src/prefs/`, `data/` | `v0.1.0` |
+| 2 | `phase-2-capture` | `src/capture/{mod,portal,geometry,x11}.rs`, `src/output/` | `v0.2.0` |
+| 3 | `phase-3-region` | `src/overlay/{window,region,action_bar}.rs`, `resources/style.css` | `v0.3.0` |
+| 4 | `phase-4-options` | `src/overlay/countdown.rs`, `src/capture/mod.rs`, `src/prefs/` | `v0.4.0` |
+| 5 | `phase-5-launcher-shortcuts` | `src/overlay/launcher_bar.rs`, `src/shortcuts/`, `src/prefs/` | `v0.5.0` |
+| 6 | `phase-6-window` | `helper-extension/`, `src/capture/gnome_helper.rs` | `v0.6.0` |
+| 7 | `phase-7-editor` | `src/editor/**` | `v0.7.0` |
+| 8 | `phase-8-output` | `src/output/`, `src/editor/export.rs`, `src/tray.rs`, `src/prefs/` | `v0.8.0` |
+| 9 | `phase-9-recording` | `src/recorder/` | `v0.9.0` |
+| 10 | `phase-10-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
+
+Rules:
+- Conventional Commits with scopes: `app`, `tray`, `prefs`, `capture`, `overlay`,
+  `launcher`, `shortcuts`, `helper`, `editor`, `output`, `recorder`, `deb`, `ci`, `i18n`.
+- **Commit `Cargo.lock`** (it's an application, so builds must be reproducible).
+- **Never commit:** `target/`, `dist/`, `*.deb`, `po/*.mo`. The `.deb` lives
+  only in `dist/` locally and in GitHub Releases.
+- Every commit passes `make lint && make test` (`cargo fmt`, `clippy -D warnings`, `cargo test`).
+- Merge each phase with `git merge --no-ff`, then `git tag -a v0.N.0 -m "Phase N: …"`
+  and `git push origin main --tags`.
+- Bump `version` in `Cargo.toml` in the same commit as each tag.
+
+---
+
+## 8. Testing checklist (every phase)
+
+- `make lint && make test` pass; `make deb` produces one `.deb`; it installs and
+  upgrades over the previous version with `apt` on both 26.04 (host) and a
+  24.04 container or VM.
+- Two monitors + fractional scaling (125 %) for every capture mode.
+- Quick Copy result pastes into GIMP, LibreOffice, a browser and Slack/Telegram.
+- Esc never leaves a fullscreen overlay stuck; `markshot --quit` stops the tray thread and the process.
+- First-run portal permission prompt appears once; denying it shows a helpful message.
+- `sudo apt remove markshot` leaves no running processes; `--reset-shortcuts` restores GNOME's Print key.
