@@ -4,9 +4,9 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 (Ubuntu 24.04+, Debian 13+, Linux Mint 22+, Pop!_OS 24.04+), written in Rust
 with GTK4 and libadwaita.
 
-> **Status:** early development: region, full-screen and current-screen capture
-> with Quick Copy work (phase 3 of 10). Window capture, the launcher, the editor and
-> recording are next.
+> **Status:** early development: region, full-screen and current-screen capture,
+> markers on the selection (pen, arrow, shapes, text, numbers, blur) and Quick Copy
+> work (phase 4 of 11). Window capture, the launcher, the editor and recording are next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install

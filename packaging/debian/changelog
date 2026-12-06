@@ -1,3 +1,11 @@
+markshot (0.4.0-1) unstable; urgency=medium
+
+  * Phase 4: markers on the region overlay: pen, highlighter, line, arrow,
+    rectangle, ellipse, text, numbered markers and blur, with colour and
+    width choices and undo/redo; Capture and Copy include the markers.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 06 Dec 2026 18:30:00 +0600
+
 markshot (0.3.0-1) unstable; urgency=medium
 
   * Phase 3: region selection on a frozen full-screen overlay across all
