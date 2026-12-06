@@ -15,6 +15,7 @@ use image::RgbaImage;
 
 use crate::cli::CaptureMode;
 use crate::output::{self, clipboard, notify, save, toast::Toast};
+use crate::overlay;
 use crate::settings::{AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, SHOW_NOTIFICATION};
 use geometry::Rect;
 
@@ -50,9 +51,12 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `mode` is implemented yet (the rest arrive in phases 3 and 6).
+/// Whether `mode` is implemented yet (window capture arrives in phase 6).
 pub fn is_supported(mode: CaptureMode) -> bool {
-    matches!(mode, CaptureMode::Screen | CaptureMode::Monitor)
+    matches!(
+        mode,
+        CaptureMode::Region | CaptureMode::Screen | CaptureMode::Monitor
+    )
 }
 
 /// Start a capture. Ignored if one is already running.
@@ -69,6 +73,9 @@ pub fn start(
     let app = app.clone();
     let settings = settings.clone();
     glib::spawn_future_local(async move {
+        // Stay alive while no window is open (during the delay and the
+        // portal call), even when not running in the background.
+        let _hold = app.hold();
         let result = run(&app, &settings, mode, copy_only, delay).await;
         BUSY.set(false);
         if let Err(err) = result {
@@ -89,18 +96,50 @@ async fn run(
         glib::timeout_future_seconds(delay).await;
     }
 
-    // Grab first, then show any UI, so the toast never appears in the shot.
+    // Grab first, then show any UI, so our windows never appear in the shot.
     let desktop = grab_desktop().await?;
-    let toast = Toast::show(app);
 
-    let image = match mode {
-        CaptureMode::Monitor => {
-            let monitor = toast.monitor().await;
-            crop_to_monitor(desktop, monitor.as_ref())
+    match mode {
+        CaptureMode::Region => {
+            let Some(selected) = overlay::select_region(app, settings, desktop, copy_only).await
+            else {
+                return Ok(()); // cancelled
+            };
+            let copy_only = selected.action == overlay::Action::Copy;
+            let toast = Toast::show(app);
+            deliver(
+                app,
+                settings,
+                toast,
+                selected.image,
+                copy_only,
+                selected.copied,
+            )
+            .await
         }
-        _ => desktop,
-    };
+        CaptureMode::Monitor => {
+            let toast = Toast::show(app);
+            let monitor = toast.monitor().await;
+            let image = crop_to_monitor(desktop, monitor.as_ref());
+            deliver(app, settings, toast, image, copy_only, false).await
+        }
+        _ => {
+            let toast = Toast::show(app);
+            deliver(app, settings, toast, desktop, copy_only, false).await
+        }
+    }
+}
 
+/// Save and/or copy `image` per the settings, then report the result in the
+/// toast and a notification. `copied` means it is already on the clipboard.
+async fn deliver(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    toast: Toast,
+    image: RgbaImage,
+    copy_only: bool,
+    copied: bool,
+) -> Result<(), CaptureError> {
     let copy = copy_only || settings.boolean(COPY_TO_CLIPBOARD);
     let save = !copy_only && settings.boolean(AUTO_SAVE);
 
@@ -112,7 +151,9 @@ async fn run(
         gio::spawn_blocking(move || save::save_png(&image, &dir, &template))
     });
 
-    let copied = if copy && toast.wait_until_active(FOCUS_TIMEOUT).await {
+    let copied = if copied {
+        true
+    } else if copy && toast.wait_until_active(FOCUS_TIMEOUT).await {
         clipboard::copy(app, &clipboard::texture(&image));
         true
     } else {
@@ -121,14 +162,21 @@ async fn run(
         }
         false
     };
+    drop(image);
 
     let saved = match save_job {
-        Some(job) => Some(
-            job.await
-                .map_err(|_| CaptureError::Save("the save task crashed".to_owned()))?
-                .map_err(CaptureError::Save)?,
-        ),
         None => None,
+        Some(job) => match job.await {
+            Ok(Ok(path)) => Some(path),
+            failure => {
+                toast.set_message("dialog-error-symbolic", "Couldn't save the screenshot");
+                toast.close_after(TOAST_DURATION);
+                return Err(CaptureError::Save(match failure {
+                    Ok(Err(err)) => err,
+                    _ => "the save task crashed".to_owned(),
+                }));
+            }
+        },
     };
 
     let (icon, text) = match (&saved, copied, copy) {
@@ -194,42 +242,46 @@ fn crop_to_monitor(desktop: RgbaImage, monitor: Option<&gdk::Monitor>) -> RgbaIm
     let Some(layout) = geometry::bounding_box(&monitors) else {
         return desktop;
     };
-
-    let r = geometry::monitor_in_image(
-        logical_rect(monitor),
-        layout,
-        desktop.width(),
-        desktop.height(),
-    );
-    if r.is_empty() {
-        return desktop;
-    }
-    let cropped = image::imageops::crop_imm(
+    crop_logical(
         &desktop,
-        r.x as u32,
-        r.y as u32,
-        r.width as u32,
-        r.height as u32,
+        layout,
+        logical_rect(monitor),
+        Some(monitor.scale()),
     )
-    .to_image();
-
-    // With mixed scales GNOME renders the whole desktop at the highest scale,
-    // so a 100 % monitor next to a 125 % one comes out upscaled. Bring it
-    // back to the monitor's real pixel size.
-    let (native_w, native_h) = geometry::native_size(logical_rect(monitor), monitor.scale());
-    if native_w.abs_diff(cropped.width()) > 1 || native_h.abs_diff(cropped.height()) > 1 {
-        image::imageops::resize(
-            &cropped,
-            native_w,
-            native_h,
-            image::imageops::FilterType::CatmullRom,
-        )
-    } else {
-        cropped
-    }
+    .unwrap_or(desktop)
 }
 
-fn logical_rect(monitor: &gdk::Monitor) -> Rect {
+/// Crop the logical `rect` out of a screenshot of the whole `layout`,
+/// resampling to the monitor's native size when `scale` is given (see
+/// [`geometry::output_geometry`]). `None` if the area is empty.
+pub fn crop_logical(
+    desktop: &RgbaImage,
+    layout: Rect,
+    rect: Rect,
+    scale: Option<f64>,
+) -> Option<RgbaImage> {
+    let (px, resize) = geometry::output_geometry(desktop.dimensions(), layout, rect, scale);
+    if px.is_empty() {
+        return None;
+    }
+    let cropped = image::imageops::crop_imm(
+        desktop,
+        px.x as u32,
+        px.y as u32,
+        px.width as u32,
+        px.height as u32,
+    )
+    .to_image();
+    Some(match resize {
+        Some((w, h)) => {
+            image::imageops::resize(&cropped, w, h, image::imageops::FilterType::CatmullRom)
+        }
+        None => cropped,
+    })
+}
+
+/// A monitor's geometry in global logical coordinates.
+pub fn logical_rect(monitor: &gdk::Monitor) -> Rect {
     let g = monitor.geometry();
     Rect::new(g.x(), g.y(), g.width(), g.height())
 }

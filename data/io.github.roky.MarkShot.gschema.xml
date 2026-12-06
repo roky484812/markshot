@@ -47,5 +47,20 @@
       <summary>Show notification</summary>
       <description>Show a notification with Open / Show in Folder / Annotate after saving.</description>
     </key>
+    <key name="show-magnifier" type="b">
+      <default>true</default>
+      <summary>Show magnifier</summary>
+      <description>Show a zoomed view of the pixels under the pointer while selecting a region (Space toggles it).</description>
+    </key>
+    <key name="remember-last-region" type="b">
+      <default>false</default>
+      <summary>Remember last region</summary>
+      <description>Start region selection with the previously captured area selected.</description>
+    </key>
+    <key name="last-region" type="(iiii)">
+      <default>(0, 0, 0, 0)</default>
+      <summary>Last region</summary>
+      <description>The last captured region (x, y, width, height in logical desktop pixels).</description>
+    </key>
   </schema>
 </schemalist>

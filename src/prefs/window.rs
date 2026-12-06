@@ -3,8 +3,8 @@ use gtk::{gio, glib};
 
 use crate::output::{self, filename};
 use crate::settings::{
-    AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, RUN_IN_BACKGROUND, SAVE_DIRECTORY,
-    SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
+    AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND,
+    SAVE_DIRECTORY, SHOW_MAGNIFIER, SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
 };
 
 const WIDGET_NAME: &str = "markshot-preferences";
@@ -78,9 +78,29 @@ fn general_page(settings: &gio::Settings) -> adw::PreferencesPage {
         .build();
     page.add(&top_bar);
     page.add(&background);
+    page.add(&region_group(settings));
     page.add(&after_capture_group(settings));
     page.add(&saving_group(settings));
     page
+}
+
+fn region_group(settings: &gio::Settings) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("Region Selection")
+        .build();
+    group.add(&switch_row(
+        settings,
+        SHOW_MAGNIFIER,
+        "Show Magnifier",
+        "Zoom in on the pixels under the pointer while selecting (Space toggles it)",
+    ));
+    group.add(&switch_row(
+        settings,
+        REMEMBER_LAST_REGION,
+        "Remember Last Region",
+        "Start with the previously captured area selected",
+    ));
+    group
 }
 
 fn after_capture_group(settings: &gio::Settings) -> adw::PreferencesGroup {

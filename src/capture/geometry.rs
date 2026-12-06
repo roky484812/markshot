@@ -50,9 +50,9 @@ pub fn bounding_box(rects: &[Rect]) -> Option<Rect> {
     Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
-/// Pixel rectangle of `monitor` inside a screenshot of the whole `layout`
+/// Pixel rectangle of `rect` (a monitor or a selection) inside a screenshot of the whole `layout`
 /// that is `image_width` × `image_height` pixels, clamped to the image.
-pub fn monitor_in_image(monitor: Rect, layout: Rect, image_width: u32, image_height: u32) -> Rect {
+pub fn rect_in_image(rect: Rect, layout: Rect, image_width: u32, image_height: u32) -> Rect {
     if layout.is_empty() || image_width == 0 || image_height == 0 {
         return Rect::new(0, 0, 0, 0);
     }
@@ -64,10 +64,10 @@ pub fn monitor_in_image(monitor: Rect, layout: Rect, image_width: u32, image_hei
         px.clamp(0, i64::from(max)) as i32
     };
 
-    let x0 = to_px(monitor.x, layout.x, sx, image_width);
-    let y0 = to_px(monitor.y, layout.y, sy, image_height);
-    let x1 = to_px(monitor.right(), layout.x, sx, image_width);
-    let y1 = to_px(monitor.bottom(), layout.y, sy, image_height);
+    let x0 = to_px(rect.x, layout.x, sx, image_width);
+    let y0 = to_px(rect.y, layout.y, sy, image_height);
+    let x1 = to_px(rect.right(), layout.x, sx, image_width);
+    let y1 = to_px(rect.bottom(), layout.y, sy, image_height);
     Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
@@ -80,6 +80,28 @@ pub fn native_size(monitor: Rect, scale: f64) -> (u32, u32) {
     };
     let px = |logical: i32| (f64::from(logical.max(0)) * scale).round() as u32;
     (px(monitor.width), px(monitor.height))
+}
+
+/// Where a logical `rect` lies in a desktop image of `image_size`, and the size
+/// to resample the crop to (if any).
+///
+/// With mixed scales GNOME renders the whole desktop at the highest scale, so
+/// an area on a 100 % monitor next to a 125 % one comes out upscaled. When the
+/// area lies on one monitor (`scale` is `Some`), bring it back to that
+/// monitor's real pixel size; 1 px of rounding difference is ignored.
+pub fn output_geometry(
+    image_size: (u32, u32),
+    layout: Rect,
+    rect: Rect,
+    scale: Option<f64>,
+) -> (Rect, Option<(u32, u32)>) {
+    let px = rect_in_image(rect, layout, image_size.0, image_size.1);
+    let resize = scale.map(|s| native_size(rect, s)).filter(|&(w, h)| {
+        w > 0
+            && h > 0
+            && (w.abs_diff(px.width.max(0) as u32) > 1 || h.abs_diff(px.height.max(0) as u32) > 1)
+    });
+    (px, resize)
 }
 
 #[cfg(test)]
@@ -98,7 +120,7 @@ mod tests {
 
         // HDMI comes out upscaled to 125 % …
         assert_eq!(
-            monitor_in_image(hdmi, layout, 4320, 1734),
+            rect_in_image(hdmi, layout, 4320, 1734),
             Rect::new(1920, 0, 2400, 1350)
         );
         // … and is scaled back to its native size.
@@ -106,7 +128,7 @@ mod tests {
 
         // The laptop panel is already at its native size.
         assert_eq!(
-            monitor_in_image(laptop, layout, 4320, 1734),
+            rect_in_image(laptop, layout, 4320, 1734),
             Rect::new(0, 654, 1920, 1080)
         );
         assert_eq!(native_size(laptop, 1.25), (1920, 1080));
@@ -123,26 +145,20 @@ mod tests {
     #[test]
     fn single_monitor_at_100_percent_is_the_whole_image() {
         let m = Rect::new(0, 0, 1920, 1080);
-        assert_eq!(monitor_in_image(m, m, 1920, 1080), m);
+        assert_eq!(rect_in_image(m, m, 1920, 1080), m);
     }
 
     #[test]
     fn hidpi_200_percent() {
         let m = Rect::new(0, 0, 1920, 1080);
-        assert_eq!(
-            monitor_in_image(m, m, 3840, 2160),
-            Rect::new(0, 0, 3840, 2160)
-        );
+        assert_eq!(rect_in_image(m, m, 3840, 2160), Rect::new(0, 0, 3840, 2160));
     }
 
     #[test]
     fn fractional_125_percent() {
         // 1920×1080 panel at 125 % → 1536×864 logical.
         let m = Rect::new(0, 0, 1536, 864);
-        assert_eq!(
-            monitor_in_image(m, m, 1920, 1080),
-            Rect::new(0, 0, 1920, 1080)
-        );
+        assert_eq!(rect_in_image(m, m, 1920, 1080), Rect::new(0, 0, 1920, 1080));
     }
 
     #[test]
@@ -152,8 +168,8 @@ mod tests {
         let layout = bounding_box(&[left, right]).unwrap();
         assert_eq!(layout, Rect::new(0, 0, 4480, 1440));
 
-        assert_eq!(monitor_in_image(left, layout, 4480, 1440), left);
-        assert_eq!(monitor_in_image(right, layout, 4480, 1440), right);
+        assert_eq!(rect_in_image(left, layout, 4480, 1440), left);
+        assert_eq!(rect_in_image(right, layout, 4480, 1440), right);
     }
 
     #[test]
@@ -165,11 +181,11 @@ mod tests {
         assert_eq!(layout, Rect::new(-1280, 0, 3200, 1080));
 
         assert_eq!(
-            monitor_in_image(left, layout, 3200, 1080),
+            rect_in_image(left, layout, 3200, 1080),
             Rect::new(0, 0, 1280, 1024)
         );
         assert_eq!(
-            monitor_in_image(primary, layout, 3200, 1080),
+            rect_in_image(primary, layout, 3200, 1080),
             Rect::new(1280, 0, 1920, 1080)
         );
     }
@@ -179,7 +195,7 @@ mod tests {
         let layout = Rect::new(0, 0, 100, 100);
         let outside = Rect::new(50, 50, 100, 100);
         assert_eq!(
-            monitor_in_image(outside, layout, 100, 100),
+            rect_in_image(outside, layout, 100, 100),
             Rect::new(50, 50, 50, 50)
         );
     }
@@ -187,8 +203,30 @@ mod tests {
     #[test]
     fn degenerate_inputs_give_empty_rect() {
         let m = Rect::new(0, 0, 10, 10);
-        assert!(monitor_in_image(m, Rect::new(0, 0, 0, 0), 10, 10).is_empty());
-        assert!(monitor_in_image(m, m, 0, 10).is_empty());
+        assert!(rect_in_image(m, Rect::new(0, 0, 0, 0), 10, 10).is_empty());
+        assert!(rect_in_image(m, m, 0, 10).is_empty());
         assert_eq!(bounding_box(&[]), None);
+    }
+
+    #[test]
+    fn output_geometry_resamples_only_on_scale_mismatch() {
+        let hdmi = Rect::new(1536, 0, 1920, 1080);
+        let laptop = Rect::new(0, 523, 1536, 864);
+        let layout = bounding_box(&[hdmi, laptop]).unwrap();
+        let image = (4320, 1734);
+
+        // A 100x50 area on the 100 % HDMI screen is 125x63 px in the image.
+        let area = Rect::new(2000, 100, 100, 50);
+        let (px, resize) = output_geometry(image, layout, area, Some(1.0));
+        assert_eq!((px.width, px.height), (125, 63));
+        assert_eq!(resize, Some((100, 50)));
+
+        // On the 125 % panel the image already has native pixels.
+        let area = Rect::new(100, 600, 100, 50);
+        assert_eq!(output_geometry(image, layout, area, Some(1.25)).1, None);
+
+        // Spanning both monitors: keep the image's pixels.
+        let area = Rect::new(1400, 600, 300, 100);
+        assert_eq!(output_geometry(image, layout, area, None).1, None);
     }
 }

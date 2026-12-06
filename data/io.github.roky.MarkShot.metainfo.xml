@@ -21,6 +21,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-06">
+      <description>
+        <p>Region selection with resize handles, magnifier, keyboard controls and Capture / Copy buttons.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-06">
       <description>
         <p>Full-screen and current-screen capture, saving, clipboard, notifications and Quick Copy.</p>
