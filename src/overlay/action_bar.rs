@@ -1,4 +1,4 @@
-//! The floating bar next to the selection: Capture, Copy, Annotate, Cancel.
+//! The floating bar next to the selection: Capture, Copy, Cancel.
 
 use std::rc::Rc;
 
@@ -24,7 +24,7 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
         .visible(false)
         .build();
 
-    let button = |icon: &str, label: Option<&str>, tooltip: &str, action: Option<BarAction>| {
+    let button = |icon: &str, label: Option<&str>, tooltip: &str, action: BarAction| {
         let button = gtk::Button::builder()
             .tooltip_text(tooltip)
             .focusable(false)
@@ -40,13 +40,8 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
             )),
             None => button.set_icon_name(icon),
         }
-        match action {
-            Some(action) => {
-                let on_action = Rc::clone(&on_action);
-                button.connect_clicked(move |_| on_action(action));
-            }
-            None => button.set_sensitive(false),
-        }
+        let on_action = Rc::clone(&on_action);
+        button.connect_clicked(move |_| on_action(action));
         bar.append(&button);
         button
     };
@@ -59,25 +54,19 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
         } else {
             "Capture the selection (Enter)"
         },
-        Some(BarAction::Capture),
+        BarAction::Capture,
     );
     let copy = button(
         "edit-copy-symbolic",
         Some("Copy"),
         "Copy to the clipboard without saving (Ctrl+C)",
-        Some(BarAction::Copy),
-    );
-    button(
-        "document-edit-symbolic",
-        Some("Annotate"),
-        "Annotate (coming in a later update)",
-        None,
+        BarAction::Copy,
     );
     button(
         "window-close-symbolic",
         None,
         "Cancel (Esc)",
-        Some(BarAction::Cancel),
+        BarAction::Cancel,
     );
 
     let default = if copy_mode { copy } else { capture };

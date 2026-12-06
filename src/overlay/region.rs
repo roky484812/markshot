@@ -391,6 +391,46 @@ pub fn place_label(sel: &RectF, width: f64, height: f64, area: &RectF, gap: f64)
     )
 }
 
+/// Top-left corner for the marker toolbar (`width` × `height`): above the
+/// selection, else below or inside its top edge, never covering the action
+/// bar at `bar` (x, y, width, height). As a last resort it stacks above the bar.
+pub fn place_toolbar(
+    sel: &RectF,
+    width: f64,
+    height: f64,
+    area: &RectF,
+    margin: f64,
+    bar: &RectF,
+) -> (f64, f64) {
+    let x = clamp_span(
+        sel.x + (sel.width - width) / 2.0,
+        width,
+        area.x,
+        area.right(),
+        margin,
+    );
+    let fits = |y: f64| y >= area.y + margin && y + height <= area.bottom() - margin;
+    let clear = |y: f64| {
+        let grown = RectF::new(
+            bar.x - margin / 2.0,
+            bar.y - margin / 2.0,
+            bar.width + margin,
+            bar.height + margin,
+        );
+        grown.overlap(&RectF::new(x, y, width, height)) == 0.0
+    };
+    let candidates = [
+        sel.y - margin - height,
+        sel.bottom() + margin,
+        sel.y + margin,
+    ];
+    let y = candidates
+        .into_iter()
+        .find(|&y| fits(y) && clear(y))
+        .unwrap_or(bar.y - margin - height);
+    (x, clamp_span(y, height, area.y, area.bottom(), margin))
+}
+
 /// Clamp a span starting at `pos` with `len` into [`lo` + `margin`, `hi` - `margin`].
 fn clamp_span(pos: f64, len: f64, lo: f64, hi: f64, margin: f64) -> f64 {
     let max = hi - margin - len;
@@ -575,5 +615,48 @@ mod tests {
             RectF::from(Rect::new(1, 2, 3, 4)),
             RectF::new(1.0, 2.0, 3.0, 4.0)
         );
+    }
+
+    #[test]
+    fn toolbar_goes_opposite_the_action_bar() {
+        let monitor = RectF::new(0.0, 0.0, 1920.0, 1080.0);
+        let (bw, bh, tw, th) = (300.0, 40.0, 500.0, 40.0);
+
+        // Room everywhere: bar below, toolbar above.
+        let sel = RectF::new(500.0, 300.0, 600.0, 400.0);
+        let (bx, by) = place_bar(&sel, bw, bh, &monitor, 8.0);
+        let bar = RectF::new(bx, by, bw, bh);
+        assert_eq!(by, 708.0);
+        assert_eq!(
+            place_toolbar(&sel, tw, th, &monitor, 8.0, &bar),
+            (550.0, 252.0)
+        );
+
+        // Selection touching the top: toolbar inside the top edge.
+        let top = RectF::new(500.0, 0.0, 600.0, 400.0);
+        let (bx, by) = place_bar(&top, bw, bh, &monitor, 8.0);
+        let bar = RectF::new(bx, by, bw, bh);
+        assert_eq!(place_toolbar(&top, tw, th, &monitor, 8.0, &bar).1, 8.0);
+
+        // Full-screen selection: bar inside at the bottom, toolbar inside at the top.
+        let (bx, by) = place_bar(&monitor, bw, bh, &monitor, 8.0);
+        let bar = RectF::new(bx, by, bw, bh);
+        let (tx, ty) = place_toolbar(&monitor, tw, th, &monitor, 8.0, &bar);
+        assert_eq!(ty, 8.0);
+        assert!(bar.overlap(&RectF::new(tx, ty, tw, th)) == 0.0);
+    }
+
+    #[test]
+    fn toolbar_never_covers_the_bar_near_the_bottom() {
+        let monitor = RectF::new(0.0, 0.0, 1920.0, 1080.0);
+        // Thin selection at the bottom: the bar takes the spot above it, so
+        // the toolbar goes elsewhere (inside the selection here).
+        let sel = RectF::new(500.0, 1000.0, 600.0, 60.0);
+        let (bx, by) = place_bar(&sel, 300.0, 40.0, &monitor, 8.0);
+        let bar = RectF::new(bx, by, 300.0, 40.0);
+        let (tx, ty) = place_toolbar(&sel, 500.0, 40.0, &monitor, 8.0, &bar);
+        assert_eq!(by, 952.0);
+        assert_eq!(ty, 1008.0);
+        assert!(bar.overlap(&RectF::new(tx, ty, 500.0, 40.0)) == 0.0);
     }
 }

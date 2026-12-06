@@ -49,3 +49,21 @@ window.markshot-overlay {
   color: white;
   font-weight: bold;
 }
+
+/* Marker toolbar (shares the action bar's look). */
+.markshot-toolbar button:checked {
+  background-color: alpha(white, 0.18);
+}
+
+.markshot-toolbar separator {
+  background-color: alpha(white, 0.2);
+}
+
+/* Text marker being typed: text lines up with the final result. */
+text.markshot-text-entry {
+  min-height: 0;
+  padding: 1px;
+  border: 1px dashed alpha(white, 0.85);
+  background-color: alpha(black, 0.15);
+  caret-color: white;
+}
