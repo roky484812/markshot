@@ -1,6 +1,7 @@
 //! Application setup: single instance, command forwarding and app actions.
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -8,8 +9,9 @@ use gtk::{gdk, gio, glib};
 
 use crate::APP_ID;
 use crate::cli::{CaptureMode, Command};
+use crate::output::{self, notify};
 use crate::service::{self, Service};
-use crate::{output, prefs, settings};
+use crate::{capture, prefs, settings};
 
 /// Build and run the MarkShot application.
 pub fn run(command: Command) -> glib::ExitCode {
@@ -105,24 +107,49 @@ fn command_action(command: &Command) -> Option<(&'static str, Option<glib::Varia
 }
 
 fn install_actions(app: &adw::Application, service: &Rc<Service>) {
-    let capture = gio::ActionEntry::builder("capture")
-        .parameter_type(Some(&<(String, bool, u32)>::static_variant_type()))
+    let capture = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("capture")
+            .parameter_type(Some(&<(String, bool, u32)>::static_variant_type()))
+            .activate(move |app: &adw::Application, _, param| {
+                let Some((mode, copy_only, delay)) =
+                    param.and_then(|p| p.get::<(String, bool, u32)>())
+                else {
+                    return;
+                };
+                let Some(mode) = CaptureMode::from_id(&mode) else {
+                    eprintln!("markshot: unknown capture mode '{mode}'");
+                    return;
+                };
+                if capture::is_supported(mode) {
+                    capture::start(app, service.settings(), mode, copy_only, delay);
+                } else {
+                    let what = if copy_only {
+                        format!("Quick Copy: {}", mode.label())
+                    } else {
+                        mode.label().to_owned()
+                    };
+                    not_available_yet(app, &what);
+                }
+            })
+            .build()
+    };
+
+    let open_file = gio::ActionEntry::builder("open-file")
+        .parameter_type(Some(&String::static_variant_type()))
+        .activate(|_, _, param| {
+            if let Some(path) = param.and_then(|p| p.get::<String>()) {
+                notify::open_file(Path::new(&path));
+            }
+        })
+        .build();
+
+    let show_in_folder = gio::ActionEntry::builder("show-in-folder")
+        .parameter_type(Some(&String::static_variant_type()))
         .activate(|app: &adw::Application, _, param| {
-            let Some((mode, copy_only, _delay)) =
-                param.and_then(|p| p.get::<(String, bool, u32)>())
-            else {
-                return;
-            };
-            let Some(mode) = CaptureMode::from_id(&mode) else {
-                eprintln!("markshot: unknown capture mode '{mode}'");
-                return;
-            };
-            let what = if copy_only {
-                format!("Quick Copy: {}", mode.label())
-            } else {
-                mode.label().to_owned()
-            };
-            not_available_yet(app, &what);
+            if let Some(path) = param.and_then(|p| p.get::<String>()) {
+                notify::show_in_folder(app, Path::new(&path));
+            }
         })
         .build();
 
@@ -139,9 +166,12 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         .activate(|app: &adw::Application, _, _| not_available_yet(app, "Keyboard shortcuts"))
         .build();
 
-    let open_folder = gio::ActionEntry::builder("open-folder")
-        .activate(|_, _, _| open_screenshots_folder())
-        .build();
+    let open_folder = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("open-folder")
+            .activate(move |_, _, _| open_screenshots_folder(service.settings()))
+            .build()
+    };
 
     let preferences = {
         let service = Rc::clone(service);
@@ -156,6 +186,8 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
 
     app.add_action_entries([
         capture,
+        open_file,
+        show_in_folder,
         launcher,
         editor,
         reset_shortcuts,
@@ -178,16 +210,13 @@ fn load_css() {
     );
 }
 
-fn open_screenshots_folder() {
-    let dir = output::default_save_dir();
+fn open_screenshots_folder(settings: &gio::Settings) {
+    let dir = output::save_dir(settings);
     if let Err(err) = std::fs::create_dir_all(&dir) {
         eprintln!("markshot: could not create {}: {err}", dir.display());
         return;
     }
-    let uri = gio::File::for_path(&dir).uri();
-    if let Err(err) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
-        eprintln!("markshot: could not open {}: {err}", dir.display());
-    }
+    notify::open_file(&dir);
 }
 
 /// Placeholder for features that arrive in later phases.

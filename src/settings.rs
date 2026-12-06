@@ -9,6 +9,11 @@ pub const SHOW_TRAY_ICON: &str = "show-tray-icon";
 pub const START_ON_LOGIN: &str = "start-on-login";
 pub const RUN_IN_BACKGROUND: &str = "run-in-background";
 pub const CAPTURE_DELAY: &str = "capture-delay";
+pub const AUTO_SAVE: &str = "auto-save";
+pub const SAVE_DIRECTORY: &str = "save-directory";
+pub const FILENAME_TEMPLATE: &str = "filename-template";
+pub const COPY_TO_CLIPBOARD: &str = "copy-to-clipboard";
+pub const SHOW_NOTIFICATION: &str = "show-notification";
 
 /// Whether the MarkShot schema is installed (or found via `GSETTINGS_SCHEMA_DIR`).
 ///

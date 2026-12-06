@@ -1,7 +1,11 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-use crate::settings::{RUN_IN_BACKGROUND, SHOW_TRAY_ICON, START_ON_LOGIN};
+use crate::output::{self, filename};
+use crate::settings::{
+    AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, RUN_IN_BACKGROUND, SAVE_DIRECTORY,
+    SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
+};
 
 const WIDGET_NAME: &str = "markshot-preferences";
 
@@ -74,7 +78,151 @@ fn general_page(settings: &gio::Settings) -> adw::PreferencesPage {
         .build();
     page.add(&top_bar);
     page.add(&background);
+    page.add(&after_capture_group(settings));
+    page.add(&saving_group(settings));
     page
+}
+
+fn after_capture_group(settings: &gio::Settings) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("After Capture")
+        .build();
+    group.add(&switch_row(
+        settings,
+        COPY_TO_CLIPBOARD,
+        "Copy to Clipboard",
+        "Also copy every capture to the clipboard (Quick Copy always does)",
+    ));
+    group.add(&switch_row(
+        settings,
+        SHOW_NOTIFICATION,
+        "Show Notification",
+        "Notify after saving, with Open, Show in Folder and Annotate",
+    ));
+    group
+}
+
+fn saving_group(settings: &gio::Settings) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("Saving")
+        .description("Quick Copy never saves a file.")
+        .build();
+    group.add(&switch_row(
+        settings,
+        AUTO_SAVE,
+        "Save Automatically",
+        "Save every capture to the screenshots folder",
+    ));
+    group.add(&folder_row(settings));
+    group.add(&template_row(settings));
+    group
+}
+
+/// Shows the screenshots folder, with a button to choose another one.
+fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title("Screenshots Folder")
+        .subtitle_selectable(true)
+        .build();
+    let update_subtitle = glib::clone!(
+        #[weak]
+        row,
+        #[strong]
+        settings,
+        move || row.set_subtitle(&output::save_dir(&settings).display().to_string())
+    );
+    update_subtitle();
+    let handler = settings.connect_changed(Some(SAVE_DIRECTORY), move |_, _| update_subtitle());
+    let settings_for_destroy = settings.clone();
+    let handler = std::cell::Cell::new(Some(handler));
+    row.connect_destroy(move |_| {
+        if let Some(handler) = handler.take() {
+            settings_for_destroy.disconnect(handler);
+        }
+    });
+
+    let choose = gtk::Button::builder()
+        .icon_name("folder-open-symbolic")
+        .tooltip_text("Choose Folder")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    choose.connect_clicked(glib::clone!(
+        #[strong]
+        settings,
+        move |button| {
+            let dialog = gtk::FileDialog::builder()
+                .title("Choose Screenshots Folder")
+                .modal(true)
+                .initial_folder(&gio::File::for_path(output::save_dir(&settings)))
+                .build();
+            let parent = button.root().and_downcast::<gtk::Window>();
+            let settings = settings.clone();
+            dialog.select_folder(parent.as_ref(), gio::Cancellable::NONE, move |result| {
+                if let Ok(folder) = result
+                    && let Some(path) = folder.path()
+                    && let Err(err) = settings.set_string(SAVE_DIRECTORY, &path.to_string_lossy())
+                {
+                    eprintln!("markshot: could not save the folder setting: {err}");
+                }
+            });
+        }
+    ));
+    row.add_suffix(&choose);
+    row.set_activatable_widget(Some(&choose));
+    row
+}
+
+/// Filename template entry with a live example underneath.
+fn template_row(settings: &gio::Settings) -> adw::EntryRow {
+    let row = adw::EntryRow::builder()
+        .title("Filename Template")
+        .show_apply_button(true)
+        .build();
+    row.set_text(&settings.string(FILENAME_TEMPLATE));
+
+    let example = gtk::Label::builder()
+        .css_classes(["dim-label", "caption"])
+        .valign(gtk::Align::Center)
+        .build();
+    let update_example = glib::clone!(
+        #[weak]
+        example,
+        move |template: &str| {
+            let template = if template.trim().is_empty() {
+                filename::DEFAULT_TEMPLATE
+            } else {
+                template
+            };
+            let name = filename::expand(template, &filename::Timestamp::now(), 1);
+            example.set_text(&format!("{name}.png"));
+        }
+    );
+    update_example(&row.text());
+    row.add_suffix(&example);
+
+    row.connect_changed(glib::clone!(
+        #[strong]
+        update_example,
+        move |row| update_example(&row.text())
+    ));
+    row.connect_apply(glib::clone!(
+        #[strong]
+        settings,
+        move |row| {
+            let text = row.text();
+            let value = if text.trim().is_empty() {
+                filename::DEFAULT_TEMPLATE
+            } else {
+                text.as_str()
+            };
+            if let Err(err) = settings.set_string(FILENAME_TEMPLATE, value) {
+                eprintln!("markshot: could not save the filename template: {err}");
+            }
+            row.set_text(value);
+        }
+    ));
+    row
 }
 
 fn switch_row(settings: &gio::Settings, key: &str, title: &str, subtitle: &str) -> adw::SwitchRow {

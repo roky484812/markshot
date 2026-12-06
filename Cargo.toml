@@ -1,6 +1,6 @@
 [package]
 name = "markshot"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Spectacle-style screenshot and annotation tool"
@@ -11,10 +11,18 @@ publish = false
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4", "screenshot"] }
 async-channel = "2.5.0"
 clap = { version = "4.6.10", features = ["derive"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
+x11rb = { version = "0.14.0", optional = true }
+
+[features]
+default = ["x11"]
+# Fallback capture backend for X11 sessions without a screenshot portal.
+x11 = ["dep:x11rb"]
 
 [build-dependencies]
 glib-build-tools = "0.22"
@@ -24,6 +32,7 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
 
 # ---------------------------------------------------------------------------
 # Debian package (cargo-deb). Build with `make deb` → dist/markshot_<ver>-1_<arch>.deb
