@@ -17,7 +17,7 @@ endif
 .PHONY: help run schemas build test lint fmt deb deb-local builder install-deb clean
 
 help:
-	@echo "make run          Build and run MarkShot from the source tree"
+	@echo "make run          Build and run MarkShot from the source tree (ARGS=\"--background\" etc.)"
 	@echo "make test         cargo test"
 	@echo "make lint         cargo fmt --check + clippy (warnings are errors)"
 	@echo "make fmt          Format the code"
@@ -31,7 +31,7 @@ schemas:
 	glib-compile-schemas --strict --targetdir=$(SCHEMA_DIR) data
 
 run: schemas
-	GSETTINGS_SCHEMA_DIR=$(SCHEMA_DIR) XDG_DATA_DIRS="$(CURDIR)/data:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" cargo run
+	GSETTINGS_SCHEMA_DIR=$(SCHEMA_DIR) MARKSHOT_ICON_DIR="$(CURDIR)/data/icons" XDG_DATA_DIRS="$(CURDIR)/data:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" cargo run -- $(ARGS)
 
 build:
 	cargo build --release --locked
