@@ -1,0 +1,27 @@
+# Build image for MarkShot .deb packages.
+#
+# Ubuntu 24.04 is the OLDEST distro we support. dpkg-shlibdeps records the
+# library versions of the build machine, so building here produces a .deb that
+# installs on Ubuntu 24.04+, Debian 13+, Mint 22+, Pop!_OS 24.04+ …
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential pkg-config ca-certificates curl git \
+      dpkg-dev lintian \
+      libgtk-4-dev libadwaita-1-dev \
+      libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain stable \
+      --component clippy --component rustfmt \
+ && cargo install cargo-deb --locked \
+ && rm -rf /usr/local/cargo/registry \
+ && chmod -R a+rwX /usr/local/cargo /usr/local/rustup
+
+WORKDIR /src
