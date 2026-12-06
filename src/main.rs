@@ -1,5 +1,6 @@
 mod app;
 mod autostart;
+mod capture;
 mod cli;
 mod output;
 mod prefs;

@@ -22,5 +22,30 @@
       <summary>Capture delay</summary>
       <description>Seconds to wait before taking a screenshot.</description>
     </key>
+    <key name="auto-save" type="b">
+      <default>true</default>
+      <summary>Save automatically</summary>
+      <description>Save every capture to the screenshots folder (Quick Copy never saves).</description>
+    </key>
+    <key name="save-directory" type="s">
+      <default>''</default>
+      <summary>Screenshots folder</summary>
+      <description>Folder captures are saved to. Empty means ~/Pictures/Screenshots.</description>
+    </key>
+    <key name="filename-template" type="s">
+      <default>'Screenshot_%Y%m%d_%H%M%S'</default>
+      <summary>Filename template</summary>
+      <description>%Y %m %d %H %M %S = date and time, %N = counter, %% = percent sign.</description>
+    </key>
+    <key name="copy-to-clipboard" type="b">
+      <default>true</default>
+      <summary>Copy to clipboard</summary>
+      <description>Also copy every capture to the clipboard.</description>
+    </key>
+    <key name="show-notification" type="b">
+      <default>true</default>
+      <summary>Show notification</summary>
+      <description>Show a notification with Open / Show in Folder / Annotate after saving.</description>
+    </key>
   </schema>
 </schemalist>

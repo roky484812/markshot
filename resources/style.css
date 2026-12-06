@@ -1,1 +1,16 @@
 /* MarkShot application styles. Overlay and editor styles are added in later phases. */
+
+/* Toast: transparent fullscreen window with a pill at the bottom. */
+window.markshot-toast {
+  background: transparent;
+  box-shadow: none;
+}
+
+.markshot-toast-pill {
+  margin-bottom: 72px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background-color: alpha(black, 0.78);
+  color: white;
+  font-weight: bold;
+}

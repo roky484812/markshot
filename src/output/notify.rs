@@ -1,0 +1,82 @@
+//! Desktop notifications for finished and failed captures.
+
+use std::path::Path;
+
+use adw::prelude::*;
+use gtk::gio;
+
+use crate::APP_ID;
+
+/// "Screenshot saved" with Open / Show in Folder / Annotate buttons.
+pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let body = if copied {
+        format!("{name}\nAlso copied to the clipboard.")
+    } else {
+        name
+    };
+    let target = path.to_string_lossy().to_variant();
+
+    let notification = gio::Notification::new("Screenshot saved");
+    notification.set_body(Some(&body));
+    notification.set_icon(&gio::FileIcon::new(&gio::File::for_path(path)));
+    notification.set_default_action_and_target_value("app.open-file", Some(&target));
+    notification.add_button_with_target_value("Open", "app.open-file", Some(&target));
+    notification.add_button_with_target_value(
+        "Show in Folder",
+        "app.show-in-folder",
+        Some(&target),
+    );
+    notification.add_button_with_target_value("Annotate", "app.editor", Some(&target));
+    app.send_notification(Some("capture"), &notification);
+}
+
+/// A capture failed.
+pub fn failed(app: &adw::Application, message: &str) {
+    let notification = gio::Notification::new("Screenshot failed");
+    notification.set_body(Some(message));
+    notification.set_icon(&gio::ThemedIcon::new(APP_ID));
+    app.send_notification(Some("capture"), &notification);
+}
+
+/// Open a file with its default application.
+pub fn open_file(path: &Path) {
+    let uri = gio::File::for_path(path).uri();
+    if let Err(err) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
+        eprintln!("markshot: could not open {}: {err}", path.display());
+    }
+}
+
+/// Show a file selected in the file manager (`org.freedesktop.FileManager1`),
+/// falling back to opening its folder.
+pub fn show_in_folder(app: &adw::Application, path: &Path) {
+    let uri = gio::File::for_path(path).uri();
+    let fallback = path.parent().map(Path::to_path_buf);
+    let Some(connection) = app.dbus_connection() else {
+        if let Some(dir) = fallback {
+            open_file(&dir);
+        }
+        return;
+    };
+    connection.call(
+        Some("org.freedesktop.FileManager1"),
+        "/org/freedesktop/FileManager1",
+        "org.freedesktop.FileManager1",
+        "ShowItems",
+        Some(&(vec![uri.to_string()], "").to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        3000,
+        gio::Cancellable::NONE,
+        move |result| {
+            if result.is_err()
+                && let Some(dir) = &fallback
+            {
+                open_file(dir);
+            }
+        },
+    );
+}
