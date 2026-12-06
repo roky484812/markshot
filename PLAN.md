@@ -586,11 +586,39 @@ Files: `src/overlay/{window,region,action_bar}.rs`, `resources/style.css`, `src/
 Done when: select, resize, move and keyboard controls work across both monitors;
 Copy pastes correctly with no file written; Esc always closes every overlay window.
 
+Implementation notes (as built):
+- Files: `overlay/mod.rs` (windows, input, drawing), `overlay/region.rs`
+  (pure selection maths, unit-tested), `overlay/view.rs` (a widget that draws
+  with GTK render nodes) and `overlay/action_bar.rs`.
+- **One shared texture.** The whole frozen desktop is a single GPU texture; each
+  monitor's window draws it offset by its own origin. Selections are in global
+  logical coordinates, and drags keep reporting relative to the window they
+  started in, so a selection can continue onto the other monitor.
+- **Output size.** Areas on one monitor are resampled to that monitor's native
+  pixels (same rule as Current Screen, `geometry::output_geometry`); areas that
+  span monitors keep the screenshot's pixels. The size label shows the final size.
+- **Clipboard while focused.** Copy (and Capture with "Copy to clipboard") sets
+  the clipboard before the overlay closes, while it still has focus.
+- **Extra controls:** double-click accepts, right-click clears or cancels,
+  Space toggles the magnifier, Ctrl+A selects the screen under the pointer.
+- New settings `show-magnifier`, `remember-last-region` and `last-region`, with
+  a **Region Selection** group in Preferences.
+- GTK's measured sizes include margins; the bar is positioned with margins, so
+  they are subtracted before placing it (otherwise it drifts after each move).
+- Annotate is shown but disabled until the editor (phase 7).
+- Tested live with two monitors (HDMI 100 % + laptop 125 %), using Mutter's
+  RemoteDesktop D-Bus API to drive the pointer and keyboard:
+  - a 400×300 drag on HDMI saved a 400×300 file;
+  - Quick Copy with Ctrl+A on the laptop put 1920×1080 on the clipboard and
+    saved nothing;
+  - Esc closed every overlay without saving;
+  - a drag spanning both monitors, plus a nudge and a resize, gave the
+    expected 375×263 px.
+
 Commits (branch `phase-3-region`, tag `v0.3.0`):
-- `feat(overlay): add frozen fullscreen overlay per monitor`
-- `feat(overlay): add region selection with handles, keyboard and magnifier`
-- `feat(overlay): add action bar with Capture, Copy and Annotate buttons`
-- `feat(capture): add region and quick-copy region modes`
+- `refactor(capture): share logical-rect cropping and keep the app alive`
+- `feat(overlay): add region selection with Capture and Copy buttons`
+- `feat(prefs): add Region Selection settings`
 
 ---
 
