@@ -1,3 +1,12 @@
+markshot (0.2.0-1) unstable; urgency=medium
+
+  * Phase 2: full-screen and current-screen capture through the screenshot
+    portal (X11 read directly), saving with filename templates, clipboard,
+    notifications with Open / Show in Folder, and Quick Copy of the screen.
+  * Fix the tray icon not loading when running from the source tree.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 06 Dec 2026 17:00:00 +0600
+
 markshot (0.1.0-1) unstable; urgency=medium
 
   * Phase 1: background service, top-bar tray icon with capture menu,
