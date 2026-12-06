@@ -1,17 +1,168 @@
+//! Application setup: single instance, command forwarding and app actions.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::APP_ID;
+use crate::cli::{CaptureMode, Command};
+use crate::service::{self, Service};
+use crate::{output, prefs, settings};
 
 /// Build and run the MarkShot application.
-pub fn run() -> glib::ExitCode {
+pub fn run(command: Command) -> glib::ExitCode {
     gio::resources_register_include!("markshot.gresource")
         .expect("compiled GResource bundle must be valid");
 
+    if !settings::schema_installed() {
+        eprintln!(
+            "markshot: GSettings schema '{APP_ID}' is not installed.\n\
+             Install the package, or run from the source tree with `make run`."
+        );
+        return glib::ExitCode::FAILURE;
+    }
+
     let app = adw::Application::builder().application_id(APP_ID).build();
-    app.connect_startup(|_| load_css());
-    app.connect_activate(present_main_window);
-    app.run()
+
+    // Register first so we know whether another instance is already running.
+    if let Err(err) = app.register(gio::Cancellable::NONE) {
+        eprintln!("markshot: could not register on the session bus: {err}");
+        return glib::ExitCode::FAILURE;
+    }
+    if app.is_remote() {
+        forward_to_primary(&app, &command);
+        // A remote instance never runs a main loop, so it can't unregister from
+        // D-Bus the way `run()` does; finalizing it would only log a warning.
+        // The process exits right after this, so skip the finalizer.
+        std::mem::forget(app);
+        return glib::ExitCode::SUCCESS;
+    }
+
+    // We are the primary instance. `startup` already ran during `register()`.
+    let service = Service::new(&app);
+    load_css();
+    install_actions(&app, &service);
+    service.start();
+
+    let initial = RefCell::new(Some(command));
+    let service_for_activate = Rc::clone(&service);
+    app.connect_activate(move |app| match initial.take() {
+        // First activation carries the command this process was started with.
+        Some(command) => dispatch(app, &service_for_activate, command),
+        // Later activations: someone ran plain `markshot` again.
+        None => prefs::present(app, service_for_activate.settings()),
+    });
+    app.connect_shutdown(move |_| service.shutdown());
+
+    // Our own arguments were already parsed by clap; don't let GApplication see them.
+    app.run_with_args(&[] as &[&str])
+}
+
+/// Send the command to the running instance and exit.
+fn forward_to_primary(app: &adw::Application, command: &Command) {
+    match command_action(command) {
+        Some((name, param)) => app.activate_action(name, param.as_ref()),
+        None if matches!(command, Command::Background) => {} // already running
+        None => app.activate(),
+    }
+    // D-Bus calls are asynchronous; make sure they leave before we exit.
+    if let Some(connection) = app.dbus_connection()
+        && let Err(err) = connection.flush_sync(gio::Cancellable::NONE)
+    {
+        eprintln!("markshot: could not reach the running instance: {err}");
+    }
+}
+
+/// Handle the command the primary instance was started with.
+fn dispatch(app: &adw::Application, service: &Service, command: Command) {
+    match command_action(&command) {
+        Some((name, param)) => app.activate_action(name, param.as_ref()),
+        None if matches!(command, Command::Background) => service.enter_background_mode(),
+        None => prefs::present(app, service.settings()),
+    }
+}
+
+/// The app action (and parameter) that carries out a command, if any.
+fn command_action(command: &Command) -> Option<(&'static str, Option<glib::Variant>)> {
+    match command {
+        Command::Open | Command::Background => None,
+        Command::Launcher => Some(("launcher", None)),
+        Command::Capture {
+            mode,
+            copy_only,
+            delay,
+        } => Some((
+            "capture",
+            Some(service::capture_param(*mode, *copy_only, *delay)),
+        )),
+        Command::Editor(path) => Some(("editor", Some(path.to_string_lossy().to_variant()))),
+        Command::Preferences => Some(("preferences", None)),
+        Command::ResetShortcuts => Some(("reset-shortcuts", None)),
+        Command::Quit => Some(("quit", None)),
+    }
+}
+
+fn install_actions(app: &adw::Application, service: &Rc<Service>) {
+    let capture = gio::ActionEntry::builder("capture")
+        .parameter_type(Some(&<(String, bool, u32)>::static_variant_type()))
+        .activate(|app: &adw::Application, _, param| {
+            let Some((mode, copy_only, _delay)) =
+                param.and_then(|p| p.get::<(String, bool, u32)>())
+            else {
+                return;
+            };
+            let Some(mode) = CaptureMode::from_id(&mode) else {
+                eprintln!("markshot: unknown capture mode '{mode}'");
+                return;
+            };
+            let what = if copy_only {
+                format!("Quick Copy: {}", mode.label())
+            } else {
+                mode.label().to_owned()
+            };
+            not_available_yet(app, &what);
+        })
+        .build();
+
+    let launcher = gio::ActionEntry::builder("launcher")
+        .activate(|app: &adw::Application, _, _| not_available_yet(app, "The MarkShot launcher"))
+        .build();
+
+    let editor = gio::ActionEntry::builder("editor")
+        .parameter_type(Some(&String::static_variant_type()))
+        .activate(|app: &adw::Application, _, _| not_available_yet(app, "The annotation editor"))
+        .build();
+
+    let reset_shortcuts = gio::ActionEntry::builder("reset-shortcuts")
+        .activate(|app: &adw::Application, _, _| not_available_yet(app, "Keyboard shortcuts"))
+        .build();
+
+    let open_folder = gio::ActionEntry::builder("open-folder")
+        .activate(|_, _, _| open_screenshots_folder())
+        .build();
+
+    let preferences = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("preferences")
+            .activate(move |app: &adw::Application, _, _| prefs::present(app, service.settings()))
+            .build()
+    };
+
+    let quit = gio::ActionEntry::builder("quit")
+        .activate(|app: &adw::Application, _, _| app.quit())
+        .build();
+
+    app.add_action_entries([
+        capture,
+        launcher,
+        editor,
+        reset_shortcuts,
+        open_folder,
+        preferences,
+        quit,
+    ]);
 }
 
 fn load_css() {
@@ -27,28 +178,49 @@ fn load_css() {
     );
 }
 
-fn present_main_window(app: &adw::Application) {
-    if let Some(window) = app.active_window() {
-        window.present();
+fn open_screenshots_folder() {
+    let dir = output::default_save_dir();
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        eprintln!("markshot: could not create {}: {err}", dir.display());
         return;
     }
+    let uri = gio::File::for_path(&dir).uri();
+    if let Err(err) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
+        eprintln!("markshot: could not open {}: {err}", dir.display());
+    }
+}
 
-    let status = adw::StatusPage::builder()
-        .icon_name(APP_ID)
-        .title("MarkShot")
-        .description("Screenshot and annotation tool.\nCapture features arrive in the next phases.")
-        .build();
+/// Placeholder for features that arrive in later phases.
+fn not_available_yet(app: &adw::Application, what: &str) {
+    let notification = gio::Notification::new("Coming soon");
+    notification.set_body(Some(&format!(
+        "{what} isn't available yet. It arrives in an upcoming MarkShot update."
+    )));
+    notification.set_icon(&gio::ThemedIcon::new(APP_ID));
+    app.send_notification(Some("not-available-yet"), &notification);
+}
 
-    let content = adw::ToolbarView::new();
-    content.add_top_bar(&adw::HeaderBar::new());
-    content.set_content(Some(&status));
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    adw::ApplicationWindow::builder()
-        .application(app)
-        .title("MarkShot")
-        .default_width(480)
-        .default_height(400)
-        .content(&content)
-        .build()
-        .present();
+    #[test]
+    fn commands_map_to_actions() {
+        assert!(command_action(&Command::Open).is_none());
+        assert!(command_action(&Command::Background).is_none());
+        assert_eq!(command_action(&Command::Quit).unwrap().0, "quit");
+        assert_eq!(command_action(&Command::Launcher).unwrap().0, "launcher");
+
+        let (name, param) = command_action(&Command::Capture {
+            mode: CaptureMode::Region,
+            copy_only: true,
+            delay: 3,
+        })
+        .unwrap();
+        assert_eq!(name, "capture");
+        assert_eq!(
+            param.unwrap().get::<(String, bool, u32)>(),
+            Some(("region".to_owned(), true, 3))
+        );
+    }
 }
