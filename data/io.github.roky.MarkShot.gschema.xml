@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="markshot">
+  <schema id="io.github.roky.MarkShot" path="/io/github/roky/MarkShot/">
+    <key name="show-tray-icon" type="b">
+      <default>true</default>
+      <summary>Show in top bar</summary>
+      <description>Show the MarkShot icon in the top bar (system tray).</description>
+    </key>
+    <key name="start-on-login" type="b">
+      <default>true</default>
+      <summary>Start on login</summary>
+      <description>Start MarkShot in the background when you log in.</description>
+    </key>
+    <key name="run-in-background" type="b">
+      <default>true</default>
+      <summary>Run in background</summary>
+      <description>Keep MarkShot running after all windows are closed so shortcuts respond instantly and copied images stay on the clipboard.</description>
+    </key>
+  </schema>
+</schemalist>
