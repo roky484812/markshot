@@ -1,6 +1,6 @@
 [package]
 name = "markshot"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Spectacle-style screenshot and annotation tool"
@@ -11,7 +11,10 @@ publish = false
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+async-channel = "2.5.0"
+clap = { version = "4.6.10", features = ["derive"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 
 [build-dependencies]
 glib-build-tools = "0.22"
@@ -42,6 +45,7 @@ recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-works
 assets = [
     ["target/release/markshot", "usr/bin/", "755"],
     ["data/io.github.roky.MarkShot.desktop", "usr/share/applications/", "644"],
+    ["data/io.github.roky.MarkShot-autostart.desktop", "etc/xdg/autostart/", "644"],
     ["data/io.github.roky.MarkShot.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
     ["data/io.github.roky.MarkShot.metainfo.xml", "usr/share/metainfo/", "644"],
     ["data/icons/hicolor/scalable/apps/io.github.roky.MarkShot.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],

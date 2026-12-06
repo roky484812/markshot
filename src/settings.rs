@@ -1,0 +1,29 @@
+//! GSettings access. Keys are defined in `data/io.github.roky.MarkShot.gschema.xml`.
+
+use gtk::gio;
+use gtk::prelude::*;
+
+use crate::APP_ID;
+
+pub const SHOW_TRAY_ICON: &str = "show-tray-icon";
+pub const START_ON_LOGIN: &str = "start-on-login";
+pub const RUN_IN_BACKGROUND: &str = "run-in-background";
+pub const CAPTURE_DELAY: &str = "capture-delay";
+
+/// Whether the MarkShot schema is installed (or found via `GSETTINGS_SCHEMA_DIR`).
+///
+/// `gio::Settings::new` aborts the process when the schema is missing, so check first.
+pub fn schema_installed() -> bool {
+    gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup(APP_ID, true))
+        .is_some()
+}
+
+pub fn new() -> gio::Settings {
+    gio::Settings::new(APP_ID)
+}
+
+/// Capture delay in seconds (the schema limits it to 0–60).
+pub fn capture_delay(settings: &gio::Settings) -> u32 {
+    settings.int(CAPTURE_DELAY).clamp(0, 60) as u32
+}
