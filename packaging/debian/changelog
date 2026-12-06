@@ -1,0 +1,5 @@
+markshot (0.0.1-1) unstable; urgency=medium
+
+  * Phase 0: build and packaging skeleton with a minimal libadwaita window.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 06 Dec 2026 15:00:00 +0600
