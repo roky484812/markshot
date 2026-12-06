@@ -512,6 +512,30 @@ fractional scaling; `markshot --copy-screen` pastes into another app and
 **creates no file**; the permission prompt appears only on the first run;
 `cargo test` passes.
 
+Implementation notes (as built):
+- **X11 sessions read the screen directly first** (instant, no permission
+  prompt), with the portal as the fallback; Wayland uses the portal.
+- **GNOME's portal also saves its own copy** (`~/Pictures/Screenshot-N.png`).
+  MarkShot deletes that file right after reading it, but only if it was written
+  in the last two minutes.
+- **Host registration needs the installed `.desktop` file.** Dev runs fall back
+  to anonymous portal access. Installed builds register as `io.github.roky.MarkShot`
+  and get GNOME's one-time permission prompt.
+- **Mixed scales:** GNOME renders the whole desktop at the highest monitor scale.
+  "Current Screen" crops, then resamples back to the monitor's native size
+  (e.g. HDMI 100 % next to a laptop at 125 %: 2400×1350 → 1920×1080).
+- **Toast = transparent fullscreen window.** It provides the focus GNOME requires
+  to set the clipboard, and the compositor opens it on the pointer's monitor,
+  which defines "Current Screen" (apps can't read the pointer on Wayland).
+- **Clipboard:** the app holds itself alive while it owns the clipboard, even with
+  "Run in background" off.
+- Preferences gained **After Capture** (copy to clipboard, notification) and
+  **Saving** (auto-save, folder chooser, filename template with live example),
+  pulled forward from phase 8.
+- Fixed the Phase 1 tray icon showing as `•••` in dev runs: the AppIndicator
+  extension searches only `IconThemePath`, with no theme index, so `make run`
+  now points it at the folder holding the SVG.
+
 Commits (branch `phase-2-capture`, tag `v0.2.0`):
 - `feat(capture): add screenshot portal backend with host app registration`
 - `feat(capture): add monitor geometry mapping with tests`
