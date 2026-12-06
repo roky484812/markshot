@@ -14,6 +14,9 @@ pub const SAVE_DIRECTORY: &str = "save-directory";
 pub const FILENAME_TEMPLATE: &str = "filename-template";
 pub const COPY_TO_CLIPBOARD: &str = "copy-to-clipboard";
 pub const SHOW_NOTIFICATION: &str = "show-notification";
+pub const SHOW_MAGNIFIER: &str = "show-magnifier";
+pub const REMEMBER_LAST_REGION: &str = "remember-last-region";
+pub const LAST_REGION: &str = "last-region";
 
 /// Whether the MarkShot schema is installed (or found via `GSETTINGS_SCHEMA_DIR`).
 ///
