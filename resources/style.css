@@ -1,4 +1,4 @@
-/* MarkShot application styles. Overlay and editor styles are added in later phases. */
+/* MarkShot application styles. Editor styles are added in a later phase. */
 
 /* Toast: transparent fullscreen window with a pill at the bottom. */
 window.markshot-toast {
@@ -11,6 +11,41 @@ window.markshot-toast {
   padding: 12px 22px;
   border-radius: 999px;
   background-color: alpha(black, 0.78);
+  color: white;
+  font-weight: bold;
+}
+
+/* Region overlay: the frozen screenshot covers the window completely. */
+window.markshot-overlay {
+  background: black;
+}
+
+.markshot-action-bar {
+  padding: 6px;
+  border-radius: 14px;
+  background-color: alpha(#1e1e1e, 0.94);
+  color: white;
+  box-shadow: 0 2px 10px alpha(black, 0.45);
+}
+
+.markshot-action-bar button.flat {
+  color: white;
+}
+
+.markshot-size-label {
+  padding: 3px 9px;
+  border-radius: 7px;
+  background-color: alpha(black, 0.75);
+  color: white;
+  font-size: smaller;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+}
+
+.markshot-overlay-hint {
+  padding: 12px 22px;
+  border-radius: 999px;
+  background-color: alpha(black, 0.7);
   color: white;
   font-weight: bold;
 }

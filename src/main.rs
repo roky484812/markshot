@@ -3,6 +3,7 @@ mod autostart;
 mod capture;
 mod cli;
 mod output;
+mod overlay;
 mod prefs;
 mod service;
 mod settings;

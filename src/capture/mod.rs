@@ -15,6 +15,7 @@ use image::RgbaImage;
 
 use crate::cli::CaptureMode;
 use crate::output::{self, clipboard, notify, save, toast::Toast};
+use crate::overlay;
 use crate::settings::{AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, SHOW_NOTIFICATION};
 use geometry::Rect;
 
@@ -50,9 +51,12 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `mode` is implemented yet (the rest arrive in phases 3 and 6).
+/// Whether `mode` is implemented yet (window capture arrives in phase 6).
 pub fn is_supported(mode: CaptureMode) -> bool {
-    matches!(mode, CaptureMode::Screen | CaptureMode::Monitor)
+    matches!(
+        mode,
+        CaptureMode::Region | CaptureMode::Screen | CaptureMode::Monitor
+    )
 }
 
 /// Start a capture. Ignored if one is already running.
@@ -96,6 +100,23 @@ async fn run(
     let desktop = grab_desktop().await?;
 
     match mode {
+        CaptureMode::Region => {
+            let Some(selected) = overlay::select_region(app, settings, desktop, copy_only).await
+            else {
+                return Ok(()); // cancelled
+            };
+            let copy_only = selected.action == overlay::Action::Copy;
+            let toast = Toast::show(app);
+            deliver(
+                app,
+                settings,
+                toast,
+                selected.image,
+                copy_only,
+                selected.copied,
+            )
+            .await
+        }
         CaptureMode::Monitor => {
             let toast = Toast::show(app);
             let monitor = toast.monitor().await;
