@@ -62,5 +62,16 @@
       <summary>Last region</summary>
       <description>The last captured region (x, y, width, height in logical desktop pixels).</description>
     </key>
+    <key name="marker-color" type="s">
+      <default>'rgb(227,28,36)'</default>
+      <summary>Marker colour</summary>
+      <description>Colour of new markers (any CSS colour).</description>
+    </key>
+    <key name="marker-width" type="d">
+      <range min="1" max="16"/>
+      <default>4</default>
+      <summary>Marker width</summary>
+      <description>Line width of new markers in logical pixels.</description>
+    </key>
   </schema>
 </schemalist>

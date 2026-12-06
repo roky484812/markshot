@@ -1,28 +1,38 @@
 //! Region selection: the frozen screenshot shown full screen on every monitor,
-//! with a selection rectangle, resize handles, magnifier and action bar.
+//! with a selection rectangle, resize handles, magnifier, markers and the
+//! Capture / Copy bar.
 //!
 //! One undecorated window per monitor shows that monitor's part of the frozen
-//! image. All windows share one [`State`]; selections use global logical
-//! coordinates, so they can span monitors. The result is cropped from the
-//! frozen image, so the overlay itself never appears in it.
+//! image. All windows share one [`State`]; selections and markers use global
+//! logical coordinates, so they can span monitors. The result is cropped from
+//! the frozen image and the markers are burnt in, so the overlay's own UI never
+//! appears in it.
 
 mod action_bar;
 pub mod region;
+mod toolbar;
 mod view;
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use adw::prelude::*;
-use gtk::{gdk, gio, glib, graphene, gsk};
+use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use image::RgbaImage;
 
+use crate::annotate::model::{Annotation, Document, Point, Shape, Style, Tool, WIDTHS};
+use crate::annotate::render::{self, Background};
+use crate::annotate::{self};
 use crate::capture::{self, geometry, geometry::Rect};
 use crate::output::clipboard;
-use crate::settings::{COPY_TO_CLIPBOARD, LAST_REGION, REMEMBER_LAST_REGION, SHOW_MAGNIFIER};
+use crate::settings::{
+    COPY_TO_CLIPBOARD, LAST_REGION, MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION,
+    SHOW_MAGNIFIER,
+};
 use action_bar::BarAction;
-use region::{DragKind, Handle, RectF, Selection};
+use region::{DragKind, Handle, Hit, RectF, Selection};
+use toolbar::{Toolbar, ToolbarEvent};
 use view::RegionView;
 
 /// How close (logical px) the pointer must be to grab a handle.
@@ -34,6 +44,8 @@ const LABEL_GAP: f64 = 6.0;
 const MAGNIFIER_PIXELS: u32 = 15;
 const MAGNIFIER_CELL: f32 = 10.0;
 const MAGNIFIER_OFFSET: f32 = 24.0;
+/// Border + padding of the text entry, so typed text lines up with the result.
+const TEXT_ENTRY_INSET: f64 = 2.0;
 
 const ACCENT: gdk::RGBA = gdk::RGBA::new(0.208, 0.518, 0.894, 1.0);
 const WHITE: gdk::RGBA = gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
@@ -61,10 +73,18 @@ struct Screen {
     area: RectF,
     scale: f64,
     window: gtk::Window,
+    overlay: gtk::Overlay,
     view: RegionView,
     bar: gtk::Box,
     size_label: gtk::Label,
     hint: gtk::Label,
+}
+
+/// Text being typed for a Text marker.
+struct TextEdit {
+    entry: gtk::Text,
+    at: Point,
+    style: Style,
 }
 
 struct State {
@@ -85,6 +105,16 @@ struct State {
     /// An accepted selection is being cropped; ignore further input.
     busy: bool,
     magnifier: RefCell<Option<((i64, i64), gdk::Texture)>>,
+
+    tool: Tool,
+    style: Style,
+    doc: Document,
+    /// The marker being drawn right now.
+    draft: Option<Annotation>,
+    text: Option<TextEdit>,
+    toolbar: Toolbar,
+    /// The screen whose overlay currently holds the toolbar.
+    toolbar_screen: Cell<Option<usize>>,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -113,12 +143,44 @@ impl State {
         self.screens.iter().map(|s| s.area).collect()
     }
 
+    fn layout_bounds(&self) -> graphene::Rect {
+        graphene::Rect::new(
+            self.layout.x as f32,
+            self.layout.y as f32,
+            self.layout.width as f32,
+            self.layout.height as f32,
+        )
+    }
+
+    /// Whether a drag (selecting or drawing) is in progress.
+    fn dragging(&self) -> bool {
+        self.selection.drag_kind().is_some() || self.draft.is_some()
+    }
+
+    /// Whether a click inside the selection draws (rather than moving it).
+    fn drawing(&self) -> bool {
+        self.tool.draws() && self.selection.rect().is_some()
+    }
+
     fn magnifier_visible(&self) -> bool {
         self.show_magnifier
+            && self.draft.is_none()
             && match self.selection.drag_kind() {
                 None => self.selection.rect().is_none(),
                 Some(kind) => kind != DragKind::Move,
             }
+    }
+
+    /// Cursor for the pointer at (`x`, `y`) when nothing is being dragged.
+    fn cursor_at(&self, x: f64, y: f64) -> &'static str {
+        let hit = self.selection.hit(x, y, HIT_RADIUS);
+        match (self.drawing(), hit) {
+            (true, Hit::Handle(handle)) => handle.cursor(),
+            (true, Hit::Outside) => "default",
+            (true, Hit::Inside) if self.tool == Tool::Text => "text",
+            (true, Hit::Inside) => "crosshair",
+            (false, hit) => hit.cursor(),
+        }
     }
 }
 
@@ -140,21 +202,36 @@ pub async fn select_region(
     let layout = geometry::bounding_box(&rects)?;
 
     let (sender, receiver) = async_channel::bounded(1);
-    let shared: Shared = Rc::new(RefCell::new(State {
-        app: app.clone(),
-        settings: settings.clone(),
-        texture: clipboard::texture(&desktop),
-        desktop: Arc::new(desktop),
-        layout,
-        selection: Selection::new(RectF::from(layout)),
-        pointer: None,
-        show_magnifier: settings.boolean(SHOW_MAGNIFIER),
-        copy_mode,
-        screens: Vec::new(),
-        sender: Some(sender),
-        busy: false,
-        magnifier: RefCell::new(None),
-    }));
+    let shared: Shared = Rc::new_cyclic(|weak: &Weak<RefCell<State>>| {
+        let weak = weak.clone();
+        let toolbar = Toolbar::new(move |event| {
+            if let Some(shared) = weak.upgrade() {
+                on_toolbar(&shared, event);
+            }
+        });
+        RefCell::new(State {
+            app: app.clone(),
+            settings: settings.clone(),
+            texture: clipboard::texture(&desktop),
+            desktop: Arc::new(desktop),
+            layout,
+            selection: Selection::new(RectF::from(layout)),
+            pointer: None,
+            show_magnifier: settings.boolean(SHOW_MAGNIFIER),
+            copy_mode,
+            screens: Vec::new(),
+            sender: Some(sender),
+            busy: false,
+            magnifier: RefCell::new(None),
+            tool: Tool::Select,
+            style: saved_style(settings),
+            doc: Document::default(),
+            draft: None,
+            text: None,
+            toolbar,
+            toolbar_screen: Cell::new(None),
+        })
+    });
 
     let screens: Vec<Screen> = monitors
         .iter()
@@ -171,6 +248,18 @@ pub async fn select_region(
     }
 
     receiver.recv().await.ok().flatten()
+}
+
+/// The marker colour and width last used.
+fn saved_style(settings: &gio::Settings) -> Style {
+    let default = Style::default();
+    let color = gdk::RGBA::parse(settings.string(MARKER_COLOR).as_str()).unwrap_or(default.color);
+    let wanted = settings.double(MARKER_WIDTH);
+    let width = WIDTHS
+        .into_iter()
+        .min_by(|a, b| (a - wanted).abs().total_cmp(&(b - wanted).abs()))
+        .unwrap_or(default.width);
+    Style { color, width }
 }
 
 fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen {
@@ -195,7 +284,7 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
         .label(if copy_mode {
             "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
         } else {
-            "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
+            "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
         })
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
@@ -238,7 +327,7 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
         .build();
     window.fullscreen_on_monitor(monitor);
 
-    add_pointer_controllers(&weak, &view, area);
+    add_pointer_controllers(&weak, &view, index, area);
 
     let keys = gtk::EventControllerKey::new();
     {
@@ -262,6 +351,7 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
         area,
         scale: monitor.scale(),
         window,
+        overlay,
         view,
         bar,
         size_label,
@@ -270,7 +360,12 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
 }
 
 /// Drag, click and motion handling on one screen's view.
-fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionView, area: RectF) {
+fn add_pointer_controllers(
+    weak: &Weak<RefCell<State>>,
+    view: &RegionView,
+    index: usize,
+    area: RectF,
+) {
     let global = move |x: f64, y: f64| (x + area.x, y + area.y);
 
     // Drags keep reporting coordinates relative to the window they started
@@ -280,14 +375,34 @@ fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionVi
         let weak = weak.clone();
         drag.connect_drag_begin(move |_, x, y| {
             let Some(shared) = weak.upgrade() else { return };
-            {
+            commit_text(&shared);
+            let (gx, gy) = global(x, y);
+            let text_at = {
                 let mut st = shared.borrow_mut();
                 if st.busy {
                     return;
                 }
-                let (gx, gy) = global(x, y);
-                st.selection.begin(gx, gy, HIT_RADIUS);
                 st.pointer = Some((gx, gy));
+                let hit = st.selection.hit(gx, gy, HIT_RADIUS);
+                if st.drawing() && hit == Hit::Outside {
+                    // Markers only go inside the selection.
+                    None
+                } else if st.drawing() && hit == Hit::Inside {
+                    let at = Point::new(gx, gy);
+                    if st.tool == Tool::Text {
+                        Some(at)
+                    } else {
+                        let next = st.doc.next_number();
+                        st.draft = Annotation::begin(st.tool, at, st.style, next);
+                        None
+                    }
+                } else {
+                    st.selection.begin(gx, gy, HIT_RADIUS);
+                    None
+                }
+            };
+            if let Some(at) = text_at {
+                begin_text(&shared, index, at);
             }
             refresh(&shared);
         });
@@ -305,8 +420,11 @@ fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionVi
                     return;
                 }
                 let (gx, gy) = global(sx + dx, sy + dy);
-                st.selection.update(gx, gy);
                 st.pointer = Some((gx, gy));
+                match st.draft.as_mut() {
+                    Some(draft) => draft.extend(Point::new(gx, gy)),
+                    None => st.selection.update(gx, gy),
+                }
             }
             refresh(&shared);
         });
@@ -320,9 +438,12 @@ fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionVi
                 if st.busy {
                     return;
                 }
-                st.selection.end();
-                st.pointer
-                    .map(|(x, y)| st.selection.hit(x, y, HIT_RADIUS).cursor())
+                match st.draft.take() {
+                    Some(draft) if draft.is_meaningful() => st.doc.push(draft),
+                    Some(_) => {}
+                    None => st.selection.end(),
+                }
+                st.pointer.map(|(x, y)| st.cursor_at(x, y))
             };
             if let (Some(cursor), Some(widget)) = (cursor, gesture.widget()) {
                 widget.set_cursor_from_name(Some(cursor));
@@ -332,26 +453,28 @@ fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionVi
     }
     view.add_controller(drag);
 
-    // Double-click inside the selection accepts it; right-click clears it,
-    // or cancels when there is nothing selected.
+    // Double-click inside the selection accepts it (with the Select tool);
+    // right-click leaves a marker tool, else clears the selection or cancels.
     let click = gtk::GestureClick::builder().button(0).build();
     {
         let weak = weak.clone();
         click.connect_pressed(move |gesture, n_press, x, y| {
             let Some(shared) = weak.upgrade() else { return };
             let (gx, gy) = global(x, y);
-            let (inside, has_selection, copy_mode) = {
+            let (inside, has_selection, tool, copy_mode) = {
                 let st = shared.borrow();
                 (
                     st.selection.rect().is_some_and(|r| r.contains(gx, gy)),
                     st.selection.rect().is_some(),
+                    st.tool,
                     st.copy_mode,
                 )
             };
             match gesture.current_button() {
-                gdk::BUTTON_PRIMARY if n_press == 2 && inside => {
+                gdk::BUTTON_PRIMARY if n_press == 2 && inside && tool == Tool::Select => {
                     accept(&shared, default_action(copy_mode));
                 }
+                gdk::BUTTON_SECONDARY if tool.draws() => set_tool(&shared, Tool::Select),
                 gdk::BUTTON_SECONDARY if has_selection => {
                     shared.borrow_mut().selection.set(None);
                     refresh(&shared);
@@ -373,10 +496,7 @@ fn add_pointer_controllers(weak: &std::rc::Weak<RefCell<State>>, view: &RegionVi
                 let (gx, gy) = global(x, y);
                 st.pointer = Some((gx, gy));
                 // Keep the cursor of the drag in progress.
-                st.selection
-                    .drag_kind()
-                    .is_none()
-                    .then(|| st.selection.hit(gx, gy, HIT_RADIUS).cursor())
+                (!st.dragging()).then(|| st.cursor_at(gx, gy))
             };
             if let (Some(cursor), Some(widget)) = (cursor, controller.widget()) {
                 widget.set_cursor_from_name(Some(cursor));
@@ -400,6 +520,121 @@ fn default_action(copy_mode: bool) -> Action {
     }
 }
 
+fn on_toolbar(shared: &Shared, event: ToolbarEvent) {
+    match event {
+        ToolbarEvent::Tool(tool) => set_tool(shared, tool),
+        ToolbarEvent::Color(color) => {
+            commit_text(shared);
+            let mut st = shared.borrow_mut();
+            st.style.color = color;
+            let _ = st.settings.set_string(MARKER_COLOR, &color.to_str());
+            // Picking a colour means you want to draw.
+            if !st.tool.draws() {
+                st.tool = Tool::Pen;
+            }
+            drop(st);
+            refresh(shared);
+        }
+        ToolbarEvent::Width(width) => {
+            commit_text(shared);
+            let mut st = shared.borrow_mut();
+            st.style.width = width;
+            let _ = st.settings.set_double(MARKER_WIDTH, width);
+            drop(st);
+            refresh(shared);
+        }
+        ToolbarEvent::Undo => history(shared, Document::undo),
+        ToolbarEvent::Redo => history(shared, Document::redo),
+    }
+}
+
+fn set_tool(shared: &Shared, tool: Tool) {
+    commit_text(shared);
+    shared.borrow_mut().tool = tool;
+    refresh(shared);
+}
+
+fn history(shared: &Shared, step: fn(&mut Document) -> bool) {
+    commit_text(shared);
+    if step(&mut shared.borrow_mut().doc) {
+        refresh(shared);
+    }
+}
+
+/// Start typing a Text marker at `at` on screen `index`.
+fn begin_text(shared: &Shared, index: usize, at: Point) {
+    let weak = Rc::downgrade(shared);
+    let (overlay, area, style) = {
+        let st = shared.borrow();
+        let Some(screen) = st.screens.get(index) else {
+            return;
+        };
+        (screen.overlay.clone(), screen.area, st.style)
+    };
+
+    let entry = gtk::Text::builder()
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .width_chars(1)
+        .css_classes(["markshot-text-entry"])
+        .build();
+    entry.set_attributes(Some(&text_attributes(&style)));
+    set_position(
+        entry.upcast_ref(),
+        &area,
+        at.x - TEXT_ENTRY_INSET,
+        at.y - TEXT_ENTRY_INSET,
+    );
+    entry.connect_changed(|entry| {
+        entry.set_width_chars(entry.text().chars().count() as i32 + 1);
+    });
+    entry.connect_activate(move |_| {
+        // Not from inside the entry's own signal: committing removes it.
+        if let Some(shared) = weak.upgrade() {
+            glib::idle_add_local_once(move || commit_text(&shared));
+        }
+    });
+    overlay.add_overlay(&entry);
+    entry.grab_focus();
+    shared.borrow_mut().text = Some(TextEdit { entry, at, style });
+}
+
+/// Font and colour of a Text marker, so the entry looks like the result.
+fn text_attributes(style: &Style) -> pango::AttrList {
+    let attrs = pango::AttrList::new();
+    let mut font = pango::FontDescription::new();
+    font.set_family("Sans");
+    font.set_weight(pango::Weight::Bold);
+    font.set_absolute_size(style.text_size() * f64::from(pango::SCALE));
+    attrs.insert(pango::AttrFontDesc::new(&font));
+    let channel = |v: f32| (v.clamp(0.0, 1.0) * 65535.0) as u16;
+    attrs.insert(pango::AttrColor::new_foreground(
+        channel(style.color.red()),
+        channel(style.color.green()),
+        channel(style.color.blue()),
+    ));
+    attrs
+}
+
+/// Turn the text being typed (if any) into a marker.
+fn commit_text(shared: &Shared) {
+    let Some(edit) = shared.borrow_mut().text.take() else {
+        return;
+    };
+    let text = edit.entry.text().to_string();
+    if let Some(overlay) = edit.entry.parent().and_downcast::<gtk::Overlay>() {
+        overlay.remove_overlay(&edit.entry);
+    }
+    let marker = Annotation {
+        shape: Shape::Text { at: edit.at, text },
+        style: edit.style,
+    };
+    if marker.is_meaningful() {
+        shared.borrow_mut().doc.push(marker);
+    }
+    refresh(shared);
+}
+
 fn handle_key(
     shared: &Shared,
     index: usize,
@@ -409,8 +644,18 @@ fn handle_key(
     if shared.borrow().busy {
         return glib::Propagation::Stop;
     }
+    // Keys the text entry didn't use end typing (Esc) or pass through.
+    if shared.borrow().text.is_some() {
+        if keyval == gdk::Key::Escape {
+            commit_text(shared);
+            return glib::Propagation::Stop;
+        }
+        return glib::Propagation::Proceed;
+    }
+
     let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
     let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+    let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
     let step = if ctrl { 10.0 } else { 1.0 };
 
     let arrow = match keyval {
@@ -440,6 +685,9 @@ fn handle_key(
             accept(shared, default_action(copy_mode));
         }
         gdk::Key::c if ctrl => accept(shared, Action::Copy),
+        gdk::Key::z if ctrl && shift => history(shared, Document::redo),
+        gdk::Key::z if ctrl => history(shared, Document::undo),
+        gdk::Key::y if ctrl => history(shared, Document::redo),
         gdk::Key::a if ctrl => {
             {
                 let mut st = shared.borrow_mut();
@@ -461,6 +709,16 @@ fn handle_key(
             }
             refresh(shared);
         }
+        key if !ctrl && !alt => {
+            // Tool shortcuts, once there is something to draw on.
+            let tool = key.to_unicode().and_then(Tool::from_key);
+            match tool {
+                Some(tool) if shared.borrow().selection.rect().is_some() => {
+                    set_tool(shared, tool);
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+        }
         _ => return glib::Propagation::Proceed,
     }
     glib::Propagation::Stop
@@ -479,11 +737,11 @@ fn restore_last_region(shared: &Shared) {
     }
 }
 
-/// Update the action bar, size label and hint, and redraw every screen.
+/// Update the bars, size label and hint, and redraw every screen.
 fn refresh(shared: &Shared) {
     let st = shared.borrow();
     let selection = st.selection.rect();
-    let dragging = st.selection.drag_kind().is_some();
+    let dragging = st.dragging();
     let areas = st.areas();
 
     let bar_screen = selection
@@ -495,6 +753,10 @@ fn refresh(shared: &Shared) {
         format!("{w} × {h}")
     });
 
+    st.toolbar
+        .sync(st.tool, &st.style, st.doc.can_undo(), st.doc.can_redo());
+    let toolbar: gtk::Widget = st.toolbar.root.clone().upcast();
+
     for (i, screen) in st.screens.iter().enumerate() {
         screen.view.queue_draw();
         screen.hint.set_visible(selection.is_none() && !dragging);
@@ -505,6 +767,21 @@ fn refresh(shared: &Shared) {
                 let (width, height) = natural_size(screen.bar.upcast_ref());
                 let (x, y) = region::place_bar(&r, width, height, &screen.area, BAR_MARGIN);
                 set_position(screen.bar.upcast_ref(), &screen.area, x, y);
+                let bar = RectF::new(x, y, width, height);
+
+                // The marker toolbar lives on the same screen as the bar.
+                if st.toolbar_screen.get() != Some(i) {
+                    if let Some(old) = toolbar.parent().and_downcast::<gtk::Overlay>() {
+                        old.remove_overlay(&toolbar);
+                    }
+                    screen.overlay.add_overlay(&toolbar);
+                    st.toolbar_screen.set(Some(i));
+                }
+                toolbar.set_visible(true);
+                let (width, height) = natural_size(&toolbar);
+                let (x, y) =
+                    region::place_toolbar(&r, width, height, &screen.area, BAR_MARGIN, &bar);
+                set_position(&toolbar, &screen.area, x, y);
             }
             _ => screen.bar.set_visible(false),
         }
@@ -519,6 +796,9 @@ fn refresh(shared: &Shared) {
             }
             _ => screen.size_label.set_visible(false),
         }
+    }
+    if bar_screen.is_none() {
+        toolbar.set_visible(false);
     }
 }
 
@@ -538,8 +818,10 @@ fn set_position(widget: &gtk::Widget, area: &RectF, x: f64, y: f64) {
     widget.set_margin_top((y - area.y).round().max(0.0) as i32);
 }
 
-/// Crop the selection, copy it if wanted (while we still have focus), close.
+/// Crop the selection, burn in the markers, copy it if wanted (while we still
+/// have focus), close.
 fn accept(shared: &Shared, action: Action) {
+    commit_text(shared);
     let job = {
         let mut st = shared.borrow_mut();
         if st.busy || st.sender.is_none() {
@@ -547,6 +829,7 @@ fn accept(shared: &Shared, action: Action) {
         }
         let Some(r) = st.selection.rect() else { return };
         st.busy = true;
+        st.draft = None;
 
         let rect = r.to_rect();
         if st.settings.boolean(REMEMBER_LAST_REGION)
@@ -578,6 +861,7 @@ fn accept(shared: &Shared, action: Action) {
             finish(&shared, None);
             return;
         };
+        let image = burn_in_markers(&shared.borrow(), rect, image);
         let focused = shared.borrow().screens.iter().any(|s| s.window.is_active());
         let copied = copy && focused;
         if copied {
@@ -594,6 +878,42 @@ fn accept(shared: &Shared, action: Action) {
     });
 }
 
+/// Render the markers onto the cropped `image` of `rect` (logical), using an
+/// overlay window's GPU renderer so the result matches the screen.
+fn burn_in_markers(st: &State, rect: Rect, image: RgbaImage) -> RgbaImage {
+    if st.doc.is_empty() {
+        return image;
+    }
+    let screen = st
+        .screens
+        .iter()
+        .find(|s| s.window.is_active())
+        .or_else(|| st.screens.first());
+    let Some((renderer, pango)) =
+        screen.and_then(|s| Some((s.window.renderer()?, s.view.pango_context())))
+    else {
+        eprintln!("markshot: no renderer to draw the markers with");
+        return image;
+    };
+    let area = graphene::Rect::new(
+        rect.x as f32,
+        rect.y as f32,
+        rect.width as f32,
+        rect.height as f32,
+    );
+    let background = Background {
+        texture: &st.texture,
+        bounds: st.layout_bounds(),
+    };
+    match annotate::flatten(&renderer, &image, area, st.doc.items(), &background, &pango) {
+        Some(marked) => marked,
+        None => {
+            eprintln!("markshot: drawing the markers failed; saving without them");
+            image
+        }
+    }
+}
+
 /// Close every overlay window and deliver the result (once).
 fn finish(shared: &Shared, result: Option<Selected>) {
     let (screens, sender) = {
@@ -601,6 +921,7 @@ fn finish(shared: &Shared, result: Option<Selected>) {
         let Some(sender) = st.sender.take() else {
             return;
         };
+        st.text = None;
         (std::mem::take(&mut st.screens), sender)
     };
     for screen in screens {
@@ -617,16 +938,32 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
     let area = screen.area;
     let (w, h) = (view.width() as f32, view.height() as f32);
 
-    // The frozen desktop, positioned so this monitor's part fills the window.
-    snapshot.append_texture(
-        &st.texture,
-        &graphene::Rect::new(
-            (f64::from(st.layout.x) - area.x) as f32,
-            (f64::from(st.layout.y) - area.y) as f32,
-            st.layout.width as f32,
-            st.layout.height as f32,
-        ),
-    );
+    // Everything below is drawn in global logical coordinates.
+    snapshot.save();
+    snapshot.translate(&graphene::Point::new(-area.x as f32, -area.y as f32));
+    snapshot.append_texture(&st.texture, &st.layout_bounds());
+    if let Some(r) = st.selection.rect()
+        && (!st.doc.is_empty() || st.draft.is_some())
+    {
+        snapshot.push_clip(&graphene::Rect::new(
+            r.x as f32,
+            r.y as f32,
+            r.width as f32,
+            r.height as f32,
+        ));
+        let background = Background {
+            texture: &st.texture,
+            bounds: st.layout_bounds(),
+        };
+        render::draw(
+            snapshot,
+            st.doc.items().iter().chain(st.draft.as_ref()),
+            &background,
+            &view.pango_context(),
+        );
+        snapshot.pop();
+    }
+    snapshot.restore();
 
     match st.selection.rect() {
         None => snapshot.append_color(&SHADE_LIGHT, &graphene::Rect::new(0.0, 0.0, w, h)),
@@ -657,7 +994,8 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
                 &[ACCENT; 4],
             );
 
-            if st.selection.drag_kind() != Some(DragKind::Create) {
+            let selecting = st.selection.drag_kind() == Some(DragKind::Create);
+            if !selecting && st.draft.is_none() {
                 for handle in Handle::ALL {
                     let (hx, hy) = handle.point(&r);
                     draw_handle(snapshot, (hx - area.x) as f32, (hy - area.y) as f32);

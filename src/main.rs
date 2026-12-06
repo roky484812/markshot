@@ -1,3 +1,4 @@
+mod annotate;
 mod app;
 mod autostart;
 mod capture;
