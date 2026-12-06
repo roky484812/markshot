@@ -105,7 +105,7 @@ fn delay_menu(current: u32) -> MenuItem<MarkTray> {
 }
 
 impl ksni::Tray for MarkTray {
-    // Left click opens the menu until the launcher exists (phase 5).
+    // Left click opens the menu until the launcher exists (phase 6).
     const MENU_ON_ACTIVATE: bool = true;
 
     fn id(&self) -> String {

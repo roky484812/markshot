@@ -165,7 +165,7 @@ On Wayland, apps can't list windows or their positions. Options, in order:
 - **Clipboard:** on GNOME a surface needs focus to set the clipboard. Quick Copy
   without UI therefore flashes a small focused toast ("Copied to clipboard") that
   sets the clipboard and closes. Users see it as feedback.
-- **Global shortcuts:** see Phase 5. GNOME uses custom keybindings, KDE uses
+- **Global shortcuts:** see Phase 6. GNOME uses custom keybindings, KDE uses
   the GlobalShortcuts portal, and other desktops need manual setup (documented).
 
 ---
@@ -225,7 +225,7 @@ markshot/                                    ← git repo root
 │   │   ├── mod.rs  window.rs  canvas.rs  history.rs  export.rs
 │   │   └── tools/ (mod.rs arrow.rs line.rs rect.rs ellipse.rs freehand.rs
 │   │              highlighter.rs text.rs counter.rs blur.rs crop.rs)
-│   ├── recorder/                            ← phase 9 (feature "recording")
+│   ├── recorder/                            ← phase 10 (feature "recording")
 │   │   ├── mod.rs
 │   │   ├── screencast.rs                    ← ashpd ScreenCast + restore token
 │   │   └── pipeline.rs                      ← gstreamer pipewiresrc → webm/mp4
@@ -249,7 +249,7 @@ markshot/                                    ← git repo root
 │   ├── debian/ (copyright, changelog)       ← DEP-5 copyright + Debian changelog; dpkg triggers do schemas/icons
 │   ├── Containerfile                        ← ubuntu:24.04 build image (oldest supported)
 │   └── build-deb.sh                         ← cargo deb inside container → dist/*.deb
-├── po/                                      ← translations (phase 10)
+├── po/                                      ← translations (phase 11)
 └── tests/
     └── cli.rs                               ← integration tests (CLI parsing, filename)
 ```
@@ -531,7 +531,7 @@ Implementation notes (as built):
   "Run in background" off.
 - Preferences gained **After Capture** (copy to clipboard, notification) and
   **Saving** (auto-save, folder chooser, filename template with live example),
-  pulled forward from phase 8.
+  pulled forward from phase 9.
 - Fixed the Phase 1 tray icon showing as `•••` in dev runs: the AppIndicator
   extension searches only `IconThemePath`, with no theme index, so `make run`
   now points it at the folder holding the SVG.
@@ -605,7 +605,7 @@ Implementation notes (as built):
   a **Region Selection** group in Preferences.
 - GTK's measured sizes include margins; the bar is positioned with margins, so
   they are subtracted before placing it (otherwise it drifts after each move).
-- Annotate is shown but disabled until the editor (phase 7).
+- Annotate was shown disabled; phase 4 replaced it with markers drawn right in the overlay.
 - Tested live with two monitors (HDMI 100 % + laptop 125 %), using Mutter's
   RemoteDesktop D-Bus API to drive the pointer and keyboard:
   - a 400×300 drag on HDMI saved a 400×300 file;
@@ -622,7 +622,59 @@ Commits (branch `phase-3-region`, tag `v0.3.0`):
 
 ---
 
-### Phase 4: Capture options (delay and pointer)
+### Phase 4: Markers on the region overlay
+
+**Goal:** mark up the selection right in the overlay, then Capture or Copy;
+no separate editor needed for quick annotations (as in Spectacle).
+
+Tasks
+1. `annotate/model.rs`: tools, styles, shapes and an undo/redo `Document`
+   (pure data, unit-tested). Shared with the editor in phase 8.
+2. `annotate/render.rs`: draw markers with GTK render nodes (`gsk::Path`
+   strokes and fills, Pango layouts, blur nodes), so the screen and the
+   saved image use the same code.
+3. `annotate::flatten`: burn markers into the cropped image with the overlay
+   window's GPU renderer, at the output's full resolution.
+4. `overlay/toolbar.rs`: tool buttons, colour and width popover, undo/redo;
+   placed on the opposite side of the selection from the Capture/Copy bar.
+5. Tools: Select (move/resize the area), Pen, Highlighter, Line, Arrow,
+   Rectangle, Ellipse, Text, Numbered Marker, Blur. Single-key shortcuts
+   (S P H L A R E T N B), Ctrl+Z / Ctrl+Shift+Z, right-click returns to Select.
+6. Text is typed in a `gtk::Text` (input methods work, e.g. Bangla) styled like
+   the final text; Enter or a click elsewhere places it.
+7. Settings `marker-color` and `marker-width` remember the last style.
+
+Files: `src/annotate/`, `src/overlay/{mod,toolbar,region,action_bar}.rs`,
+`resources/icons/`, `resources/style.css`, `data/*.gschema.xml`
+
+Done when: every tool draws inside the selection on both monitors, undo/redo
+work, and Capture and Copy both produce images with the markers burnt in.
+
+Implementation notes (as built):
+- Markers are stored in global logical coordinates and clipped to the
+  selection, so moving or resizing the area afterwards keeps them in place on
+  the desktop. They can only be started inside the selection; the handles
+  still resize it while a marker tool is active.
+- The toolbar is one widget moved between the monitors' overlays, so tool,
+  colour and undo state never need syncing between copies.
+- Blur blurs the frozen desktop itself (a GSK blur node), so its edges look
+  the same on screen and in the saved image.
+- Export renders a snapshot (base crop + markers, scaled to output pixels)
+  with the overlay window's renderer and downloads it as RGBA; if that fails
+  the image is saved without markers and a warning is logged.
+- Picking a colour while the Select tool is active switches to the Pen.
+- The disabled Annotate button from phase 3 was removed.
+- Tested live (HDMI 100 % + laptop 125 %): arrow, rectangle, ellipse, pen,
+  highlighter, three numbered markers, blur and typed text ("hi there") drawn
+  on the overlay and present at full resolution in the saved 1920×1080 file.
+
+Commits (branch `phase-4-markers`, tag `v0.4.0`):
+- `feat(overlay): add markers (pen, shapes, arrow, text, numbers, blur)`
+- `docs(plan): add phase 4 markers and renumber later phases`
+
+---
+
+### Phase 5: Capture options (delay and pointer)
 
 Tasks
 1. `overlay/countdown.rs`: large countdown on the current monitor
@@ -632,14 +684,14 @@ Tasks
    the overlay (limited on Wayland, see §2.5; exact with the GNOME helper).
 4. **Capture** page in Preferences.
 
-Commits (branch `phase-4-options`, tag `v0.4.0`):
+Commits (branch `phase-5-options`, tag `v0.5.0`):
 - `feat(capture): add delay countdown`
 - `feat(capture): add include-pointer option`
 - `feat(prefs): add capture options page`
 
 ---
 
-### Phase 5: Launcher (like native `Print`) and global shortcuts
+### Phase 6: Launcher (like native `Print`) and global shortcuts
 
 **Goal:** one shortcut opens MarkShot the way `Print` opens GNOME's screenshot UI.
 
@@ -658,7 +710,7 @@ Tasks
    - Keys: `R`/`S`/`W` switch mode, `P` toggles the pointer, Enter captures,
      Ctrl+C copies, Ctrl+E annotates, Esc closes. Pressing the shortcut again closes it.
    - It reopens in the last-used mode. Delay > 0 closes the panel, counts down, then captures.
-   - The 📷/🎥 toggle is disabled until Phase 9.
+   - The 📷/🎥 toggle is disabled until Phase 10.
 2. `shortcuts/gnome.rs` (GNOME, Ubuntu, Pop, Zorin): create relocatable
    `gio::Settings` entries under
    `org.gnome.settings-daemon.plugins.media-keys.custom-keybinding`
@@ -694,7 +746,7 @@ which was checked on Ubuntu 26.04.)
 Done when: every shortcut works from any app; the launcher opens in under
 about 300 ms; turning takeover off gives Print back to GNOME.
 
-Commits (branch `phase-5-launcher-shortcuts`, tag `v0.5.0`):
+Commits (branch `phase-6-launcher-shortcuts`, tag `v0.6.0`):
 - `feat(launcher): add launcher panel with region, screen and window modes`
 - `feat(shortcuts): register GNOME custom keybindings for MarkShot actions`
 - `feat(shortcuts): add GlobalShortcuts portal backend for KDE`
@@ -703,7 +755,7 @@ Commits (branch `phase-5-launcher-shortcuts`, tag `v0.5.0`):
 
 ---
 
-### Phase 6: Window capture (+ optional GNOME helper)
+### Phase 7: Window capture (+ optional GNOME helper)
 
 Tasks
 1. `helper-extension/markshot-helper@roky/extension.js` (JavaScript, the only
@@ -721,14 +773,18 @@ Tasks
 5. Everywhere else, window mode falls back to `Screenshot::request().interactive(true)`.
 6. Decorations and shadow options (frame rectangle vs. buffer rectangle) where known.
 
-Commits (branch `phase-6-window`, tag `v0.6.0`):
+Commits (branch `phase-7-window`, tag `v0.7.0`):
 - `feat(helper): add optional GNOME helper exposing window geometry`
 - `feat(capture): add window and active-window modes using helper or X11`
 - `feat(capture): fall back to interactive portal for window mode`
 
 ---
 
-### Phase 7: Annotation editor
+### Phase 8: Annotation editor
+
+Builds on `src/annotate/` from phase 4 (model, renderer, `flatten`). The editor
+adds a window with zoom, selecting/moving/deleting existing markers, crop,
+pixelate, fonts and shadows.
 
 Tasks
 1. `editor/window.rs`: `adw::ApplicationWindow`, header bar, tool bar, zoom
@@ -747,7 +803,7 @@ Tasks
    guard against closing with unsaved changes.
 7. Wire up `after-capture = 'editor'`, the notification's Annotate action and `markshot --editor FILE`.
 
-Commits (branch `phase-7-editor`, tag `v0.7.0`), one commit per tool:
+Commits (branch `phase-8-editor`, tag `v0.8.0`), one commit per tool:
 - `feat(editor): add editor window and image canvas with zoom`
 - `feat(editor): add undo/redo history`
 - `feat(editor): add shape tools (arrow, line, rectangle, ellipse)`
@@ -759,7 +815,7 @@ Commits (branch `phase-7-editor`, tag `v0.7.0`), one commit per tool:
 
 ---
 
-### Phase 8: Output workflows and polish
+### Phase 9: Output workflows and polish
 
 Tasks
 1. PNG, JPEG (with a quality setting) and WebP, all via the `image` crate,
@@ -769,7 +825,7 @@ Tasks
 4. Recent captures (the last 5) in the tray menu.
 5. Preferences pages finalized: General · Capture · After Capture · Quick Copy · Save · Shortcuts · Advanced · About (`adw::AboutDialog`).
 
-Commits (branch `phase-8-output`, tag `v0.8.0`):
+Commits (branch `phase-9-output`, tag `v0.9.0`):
 - `feat(output): add jpeg and webp formats`
 - `feat(editor): support dragging images to other apps`
 - `feat(tray): add recent captures submenu`
@@ -777,7 +833,7 @@ Commits (branch `phase-8-output`, tag `v0.8.0`):
 
 ---
 
-### Phase 9: Screen recording (cargo feature `recording`, on by default)
+### Phase 10: Screen recording (cargo feature `recording`, on by default)
 
 Tasks
 1. `recorder/screencast.rs`: `ashpd` ScreenCast (monitor or window source,
@@ -789,14 +845,14 @@ Tasks
 3. Enable the launcher's 📷/🎥 toggle; while recording, the tray icon turns red,
    shows the elapsed time and has Stop.
 
-Commits (branch `phase-9-recording`, tag `v0.9.0`):
+Commits (branch `phase-10-recording`, tag `v0.10.0`):
 - `feat(recorder): add screencast portal session with restore token`
 - `feat(recorder): add gstreamer recording pipeline with region crop`
 - `feat(launcher): enable video mode and recording tray state`
 
 ---
 
-### Phase 10: Hardening, multi-distro testing, release v1.0
+### Phase 11: Hardening, multi-distro testing, release v1.0
 
 Tasks
 1. Test VMs or live sessions: Ubuntu 24.04 & 26.04 (GNOME), Debian 13 (GNOME
@@ -813,7 +869,7 @@ Tasks
    **only** `markshot_1.0.0-1_amd64.deb` and `markshot_1.0.0-1_arm64.deb` to the GitHub Release.
 6. README: install, shortcuts table, Wayland limitations, uninstall steps.
 
-Commits (branch `phase-10-release`, tag **`v1.0.0`**):
+Commits (branch `phase-11-release`, tag **`v1.0.0`**):
 - `fix: handle portal denial and missing backends gracefully`
 - `feat(i18n): add gettext support and translation template`
 - `ci: build and attach amd64 and arm64 .deb to GitHub releases on tag`
@@ -822,7 +878,7 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
 
 ---
 
-### Phase 11: Optional extras (after 1.0)
+### Phase 12: Optional extras (after 1.0)
 
 - **OCR:** "Extract text" in the editor → `tesseract` subprocess → clipboard (if installed).
 - **Pin to screen:** a small always-on-top window showing the capture.
@@ -841,7 +897,7 @@ CI builds the `.deb` on every push, and tags publish it to GitHub Releases.
 
 ```
 main ──●──●──────●──────●──────●──────●──────●──────●──────●──────●──────●──▶
-      P0 setup   v0.1   v0.2   v0.3   v0.4   v0.5   v0.6   v0.7   v0.8   v0.9 … v1.0.0
+      P0 setup   v0.1   v0.2   v0.3   v0.4   v0.5   v0.6   v0.7   v0.8   v0.9 … v0.10 → v1.0.0
 ```
 
 | Phase | Branch | Main files committed | Tag |
@@ -849,14 +905,15 @@ main ──●──●──────●──────●─────
 | 0 | `main` | `PLAN.md`, `README.md`, `LICENSE`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `Makefile`, `packaging/`, `data/`, `src/{main,app}.rs`, `.github/workflows/ci.yml` | — |
 | 1 | `phase-1-skeleton` | `src/{app,cli,service,settings,tray,autostart}.rs`, `src/prefs/`, `data/` | `v0.1.0` |
 | 2 | `phase-2-capture` | `src/capture/{mod,portal,geometry,x11}.rs`, `src/output/` | `v0.2.0` |
-| 3 | `phase-3-region` | `src/overlay/{window,region,action_bar}.rs`, `resources/style.css` | `v0.3.0` |
-| 4 | `phase-4-options` | `src/overlay/countdown.rs`, `src/capture/mod.rs`, `src/prefs/` | `v0.4.0` |
-| 5 | `phase-5-launcher-shortcuts` | `src/overlay/launcher_bar.rs`, `src/shortcuts/`, `src/prefs/` | `v0.5.0` |
-| 6 | `phase-6-window` | `helper-extension/`, `src/capture/gnome_helper.rs` | `v0.6.0` |
-| 7 | `phase-7-editor` | `src/editor/**` | `v0.7.0` |
-| 8 | `phase-8-output` | `src/output/`, `src/editor/export.rs`, `src/tray.rs`, `src/prefs/` | `v0.8.0` |
-| 9 | `phase-9-recording` | `src/recorder/` | `v0.9.0` |
-| 10 | `phase-10-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
+| 3 | `phase-3-region` | `src/overlay/{mod,region,view,action_bar}.rs`, `resources/style.css` | `v0.3.0` |
+| 4 | `phase-4-markers` | `src/annotate/`, `src/overlay/toolbar.rs`, `resources/icons/` | `v0.4.0` |
+| 5 | `phase-5-options` | `src/overlay/countdown.rs`, `src/capture/mod.rs`, `src/prefs/` | `v0.5.0` |
+| 6 | `phase-6-launcher-shortcuts` | `src/overlay/launcher_bar.rs`, `src/shortcuts/`, `src/prefs/` | `v0.6.0` |
+| 7 | `phase-7-window` | `helper-extension/`, `src/capture/gnome_helper.rs` | `v0.7.0` |
+| 8 | `phase-8-editor` | `src/editor/**` | `v0.8.0` |
+| 9 | `phase-9-output` | `src/output/`, `src/editor/export.rs`, `src/tray.rs`, `src/prefs/` | `v0.9.0` |
+| 10 | `phase-10-recording` | `src/recorder/` | `v0.10.0` |
+| 11 | `phase-11-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
 
 Rules:
 - Conventional Commits with scopes: `app`, `tray`, `prefs`, `capture`, `overlay`,
