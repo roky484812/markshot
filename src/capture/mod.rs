@@ -51,7 +51,7 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `mode` is implemented yet (window capture arrives in phase 6).
+/// Whether `mode` is implemented yet (window capture arrives in phase 7).
 pub fn is_supported(mode: CaptureMode) -> bool {
     matches!(
         mode,
