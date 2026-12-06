@@ -1,0 +1,16 @@
+# Build output
+/target/
+/dist/
+*.deb
+
+# Compiled translations (built from po/*.po)
+/po/*.mo
+
+# Local reference checkout of KDE Spectacle's source — not part of this repo
+/spectacle/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
