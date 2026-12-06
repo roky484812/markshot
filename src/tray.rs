@@ -125,8 +125,11 @@ impl ksni::Tray for MarkTray {
     }
 
     fn icon_theme_path(&self) -> String {
-        // When running from the source tree (`make run`) the icon isn't in the
-        // system theme; the Makefile points this at `data/icons`.
+        // Installed: empty, so the tray host finds the icon in the system theme.
+        // From the source tree (`make run`) the Makefile points this at the
+        // folder holding the SVG itself: hosts like GNOME's AppIndicator
+        // extension search *only* this path, without a theme index, so the
+        // icon file must sit directly in it.
         std::env::var("MARKSHOT_ICON_DIR").unwrap_or_default()
     }
 

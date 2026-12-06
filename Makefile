@@ -31,7 +31,7 @@ schemas:
 	glib-compile-schemas --strict --targetdir=$(SCHEMA_DIR) data
 
 run: schemas
-	GSETTINGS_SCHEMA_DIR=$(SCHEMA_DIR) MARKSHOT_ICON_DIR="$(CURDIR)/data/icons" XDG_DATA_DIRS="$(CURDIR)/data:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" cargo run -- $(ARGS)
+	GSETTINGS_SCHEMA_DIR=$(SCHEMA_DIR) MARKSHOT_ICON_DIR="$(CURDIR)/data/icons/hicolor/symbolic/apps" XDG_DATA_DIRS="$(CURDIR)/data:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" cargo run -- $(ARGS)
 
 build:
 	cargo build --release --locked
