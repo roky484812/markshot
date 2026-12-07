@@ -92,8 +92,8 @@ async fn run(
     copy_only: bool,
     delay: u32,
 ) -> Result<(), CaptureError> {
-    if delay > 0 {
-        glib::timeout_future_seconds(delay).await;
+    if !overlay::countdown::run(app, delay).await {
+        return Ok(()); // cancelled during the countdown
     }
 
     // Grab first, then show any UI, so our windows never appear in the shot.

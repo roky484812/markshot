@@ -9,6 +9,7 @@
 //! appears in it.
 
 mod action_bar;
+pub mod countdown;
 pub mod region;
 mod toolbar;
 mod view;
