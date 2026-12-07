@@ -20,6 +20,7 @@ pub const REMEMBER_LAST_REGION: &str = "remember-last-region";
 pub const LAST_REGION: &str = "last-region";
 pub const MARKER_COLOR: &str = "marker-color";
 pub const MARKER_WIDTH: &str = "marker-width";
+pub const LAUNCHER_MODE: &str = "launcher-mode";
 
 /// Whether the MarkShot schema is installed (or found via `GSETTINGS_SCHEMA_DIR`).
 ///

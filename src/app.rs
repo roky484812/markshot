@@ -11,7 +11,7 @@ use crate::APP_ID;
 use crate::cli::{CaptureMode, Command};
 use crate::output::{self, notify};
 use crate::service::{self, Service};
-use crate::{capture, prefs, settings};
+use crate::{capture, overlay, prefs, settings};
 
 /// Build and run the MarkShot application.
 pub fn run(command: Command) -> glib::ExitCode {
@@ -153,9 +153,17 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         })
         .build();
 
-    let launcher = gio::ActionEntry::builder("launcher")
-        .activate(|app: &adw::Application, _, _| not_available_yet(app, "The MarkShot launcher"))
-        .build();
+    let launcher = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("launcher")
+            .activate(move |app: &adw::Application, _, _| {
+                // Pressing the shortcut again closes it, like GNOME's Print UI.
+                if !overlay::close_active() {
+                    capture::launch(app, service.settings());
+                }
+            })
+            .build()
+    };
 
     let editor = gio::ActionEntry::builder("editor")
         .parameter_type(Some(&String::static_variant_type()))

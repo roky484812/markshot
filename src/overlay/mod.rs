@@ -1,6 +1,8 @@
 //! Region selection: the frozen screenshot shown full screen on every monitor,
 //! with a selection rectangle, resize handles, magnifier, markers and the
-//! Capture / Copy bar.
+//! Capture / Copy bar. As the launcher (`markshot --launcher`) it also has a
+//! panel at the bottom to pick a region or a whole screen, the pointer and the
+//! delay.
 //!
 //! One undecorated window per monitor shows that monitor's part of the frozen
 //! image. All windows share one [`State`]; selections and markers use global
@@ -10,6 +12,7 @@
 
 mod action_bar;
 pub mod countdown;
+pub mod launcher_bar;
 pub mod region;
 mod toolbar;
 mod view;
@@ -28,10 +31,11 @@ use crate::annotate::{self};
 use crate::capture::{self, geometry, geometry::Rect, pointer::Cursor};
 use crate::output::clipboard;
 use crate::settings::{
-    COPY_TO_CLIPBOARD, LAST_REGION, MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION,
-    SHOW_MAGNIFIER,
+    self, CAPTURE_DELAY, COPY_TO_CLIPBOARD, INCLUDE_POINTER, LAST_REGION, LAUNCHER_MODE,
+    MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION, SHOW_MAGNIFIER,
 };
 use action_bar::BarAction;
+use launcher_bar::{LaunchMode, LauncherBar, LauncherEvent};
 use region::{DragKind, Handle, Hit, RectF, Selection};
 use toolbar::{Toolbar, ToolbarEvent};
 use view::RegionView;
@@ -70,6 +74,50 @@ pub struct Selected {
     pub copied: bool,
 }
 
+/// A launcher capture with a delay: the area to grab again after the countdown.
+pub struct Delayed {
+    /// Logical desktop area.
+    pub rect: Rect,
+    /// Monitor scale to resample to (see [`geometry::output_geometry`]).
+    pub scale: Option<f64>,
+    pub action: Action,
+    pub delay: u32,
+}
+
+/// How the overlay ended (cancelling gives `None`).
+pub enum Outcome {
+    Done(Selected),
+    Delayed(Delayed),
+}
+
+/// How to open the overlay.
+pub struct Options {
+    /// Quick Copy (`--copy-region`): Copy is the default action.
+    pub copy_mode: bool,
+    /// Show the launcher panel.
+    pub launcher: bool,
+    /// The pointer image for "Include pointer". The launcher always passes it
+    /// (the option can be switched on in the panel).
+    pub cursor: Option<Cursor>,
+}
+
+thread_local! {
+    /// The open overlay, so a second launcher shortcut press can close it.
+    static ACTIVE: RefCell<Weak<RefCell<State>>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Close the open overlay, if any. Returns whether one was open.
+pub fn close_active() -> bool {
+    let active = ACTIVE.with_borrow(Weak::upgrade);
+    match active {
+        Some(shared) => {
+            finish(&shared, None);
+            true
+        }
+        None => false,
+    }
+}
+
 struct Screen {
     area: RectF,
     scale: f64,
@@ -79,6 +127,21 @@ struct Screen {
     bar: gtk::Box,
     size_label: gtk::Label,
     hint: gtk::Label,
+}
+
+/// Launcher state (`markshot --launcher`).
+struct Launcher {
+    bar: LauncherBar,
+    mode: LaunchMode,
+    delay: u32,
+    /// The screen whose overlay holds the panel: where the pointer first
+    /// appeared (the first screen until then).
+    screen: Cell<Option<usize>>,
+    /// The region selection, kept while in Screen mode.
+    region: Option<RectF>,
+    /// A screen was clicked in Screen mode (else it follows the pointer's
+    /// first position).
+    screen_picked: bool,
 }
 
 /// Text being typed for a Text marker.
@@ -91,6 +154,10 @@ struct TextEdit {
 struct State {
     app: adw::Application,
     settings: gio::Settings,
+    /// The frozen desktop as grabbed.
+    plain: Arc<RgbaImage>,
+    /// What is shown and cropped: `plain`, with the pointer drawn in when
+    /// "Include pointer" is on and its position is known.
     desktop: Arc<RgbaImage>,
     texture: gdk::Texture,
     /// The logical desktop area the frozen image covers.
@@ -100,12 +167,15 @@ struct State {
     pointer: Option<(f64, f64)>,
     show_magnifier: bool,
     copy_mode: bool,
-    /// The pointer to draw into the frozen desktop once we know where it is
-    /// ("Include pointer").
-    pending_cursor: Option<Cursor>,
+    /// The pointer image for "Include pointer".
+    cursor: Option<Cursor>,
+    include_pointer: bool,
+    /// The first pointer position seen: where the pointer was when the screen
+    /// was frozen (it can't have moved before our windows appeared).
+    frozen_pointer: Option<(f64, f64)>,
     screens: Vec<Screen>,
     /// Taken when the overlay finishes; `None` means it's closed.
-    sender: Option<async_channel::Sender<Option<Selected>>>,
+    sender: Option<async_channel::Sender<Option<Outcome>>>,
     /// An accepted selection is being cropped; ignore further input.
     busy: bool,
     magnifier: RefCell<Option<((i64, i64), gdk::Texture)>>,
@@ -119,6 +189,7 @@ struct State {
     toolbar: Toolbar,
     /// The screen whose overlay currently holds the toolbar.
     toolbar_screen: Cell<Option<usize>>,
+    launcher: Option<Launcher>,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -161,13 +232,42 @@ impl State {
         self.selection.drag_kind().is_some() || self.draft.is_some()
     }
 
+    /// Region, unless the launcher is in Screen mode.
+    fn mode(&self) -> LaunchMode {
+        self.launcher
+            .as_ref()
+            .map_or(LaunchMode::Region, |l| l.mode)
+    }
+
+    /// Launcher delay; 0 outside the launcher (delays happen before the grab).
+    fn delay(&self) -> u32 {
+        self.launcher.as_ref().map_or(0, |l| l.delay)
+    }
+
+    /// Markers belong to the frozen image, so a delayed capture (which grabs
+    /// the screen again later) has none.
+    fn markers_enabled(&self) -> bool {
+        self.delay() == 0
+    }
+
+    /// Whether marker tools can be used now.
+    fn drawing_possible(&self) -> bool {
+        self.selection.rect().is_some() && self.markers_enabled()
+    }
+
     /// Whether a click inside the selection draws (rather than moving it).
     fn drawing(&self) -> bool {
-        self.tool.draws() && self.selection.rect().is_some()
+        self.tool.draws() && self.drawing_possible()
+    }
+
+    /// The screen containing (`x`, `y`).
+    fn screen_at(&self, x: f64, y: f64) -> Option<usize> {
+        self.screens.iter().position(|s| s.area.contains(x, y))
     }
 
     fn magnifier_visible(&self) -> bool {
         self.show_magnifier
+            && self.mode() == LaunchMode::Region
             && self.draft.is_none()
             && match self.selection.drag_kind() {
                 None => self.selection.rect().is_none(),
@@ -177,12 +277,18 @@ impl State {
 
     /// Cursor for the pointer at (`x`, `y`) when nothing is being dragged.
     fn cursor_at(&self, x: f64, y: f64) -> &'static str {
-        let hit = self.selection.hit(x, y, HIT_RADIUS);
+        let mut hit = self.selection.hit(x, y, HIT_RADIUS);
+        if self.mode() == LaunchMode::Screen && matches!(hit, Hit::Handle(_)) {
+            // A whole screen isn't resized.
+            let inside = self.selection.rect().is_some_and(|r| r.contains(x, y));
+            hit = if inside { Hit::Inside } else { Hit::Outside };
+        }
         match (self.drawing(), hit) {
             (true, Hit::Handle(handle)) => handle.cursor(),
             (true, Hit::Outside) => "default",
             (true, Hit::Inside) if self.tool == Tool::Text => "text",
             (true, Hit::Inside) => "crosshair",
+            (false, _) if self.mode() == LaunchMode::Screen => "pointer",
             (false, hit) => hit.cursor(),
         }
     }
@@ -194,9 +300,13 @@ pub async fn select_region(
     app: &adw::Application,
     settings: &gio::Settings,
     desktop: RgbaImage,
-    copy_mode: bool,
-    cursor: Option<Cursor>,
-) -> Option<Selected> {
+    options: Options,
+) -> Option<Outcome> {
+    let Options {
+        copy_mode,
+        launcher,
+        cursor,
+    } = options;
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
         .monitors()
@@ -208,23 +318,45 @@ pub async fn select_region(
 
     let (sender, receiver) = async_channel::bounded(1);
     let shared: Shared = Rc::new_cyclic(|weak: &Weak<RefCell<State>>| {
-        let weak = weak.clone();
-        let toolbar = Toolbar::new(move |event| {
-            if let Some(shared) = weak.upgrade() {
-                on_toolbar(&shared, event);
+        let toolbar = {
+            let weak = weak.clone();
+            Toolbar::new(move |event| {
+                if let Some(shared) = weak.upgrade() {
+                    on_toolbar(&shared, event);
+                }
+            })
+        };
+        let launcher = launcher.then(|| {
+            let weak = weak.clone();
+            let delay = settings::capture_delay(settings);
+            Launcher {
+                bar: LauncherBar::new(delay, move |event| {
+                    if let Some(shared) = weak.upgrade() {
+                        on_launcher(&shared, event);
+                    }
+                }),
+                mode: LaunchMode::from_id(settings.string(LAUNCHER_MODE).as_str()),
+                delay,
+                screen: Cell::new(None),
+                region: None,
+                screen_picked: false,
             }
         });
+        let desktop = Arc::new(desktop);
         RefCell::new(State {
             app: app.clone(),
             settings: settings.clone(),
             texture: clipboard::texture(&desktop),
-            desktop: Arc::new(desktop),
+            plain: Arc::clone(&desktop),
+            desktop,
             layout,
             selection: Selection::new(RectF::from(layout)),
             pointer: None,
             show_magnifier: settings.boolean(SHOW_MAGNIFIER),
             copy_mode,
-            pending_cursor: cursor,
+            include_pointer: cursor.is_some() && settings.boolean(INCLUDE_POINTER),
+            cursor,
+            frozen_pointer: None,
             screens: Vec::new(),
             sender: Some(sender),
             busy: false,
@@ -236,8 +368,10 @@ pub async fn select_region(
             text: None,
             toolbar,
             toolbar_screen: Cell::new(None),
+            launcher,
         })
     });
+    ACTIVE.set(Rc::downgrade(&shared));
 
     let screens: Vec<Screen> = monitors
         .iter()
@@ -247,7 +381,12 @@ pub async fn select_region(
     let windows: Vec<gtk::Window> = screens.iter().map(|s| s.window.clone()).collect();
     shared.borrow_mut().screens = screens;
 
-    restore_last_region(&shared);
+    if shared.borrow().mode() == LaunchMode::Screen {
+        // Until the pointer shows which screen it is on.
+        select_screen(&mut shared.borrow_mut(), 0);
+    } else {
+        restore_last_region(&shared);
+    }
     refresh(&shared);
     for window in windows {
         window.present();
@@ -271,7 +410,10 @@ fn saved_style(settings: &gio::Settings) -> Style {
 fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen {
     let weak = Rc::downgrade(shared);
     let area = RectF::from(capture::logical_rect(monitor));
-    let copy_mode = shared.borrow().copy_mode;
+    let (copy_mode, launcher) = {
+        let st = shared.borrow();
+        (st.copy_mode, st.launcher.is_some())
+    };
 
     let view = RegionView::new();
     view.set_cursor_from_name(Some("crosshair"));
@@ -289,6 +431,8 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
     let hint = gtk::Label::builder()
         .label(if copy_mode {
             "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
+        } else if launcher {
+            "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
         } else {
             "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
         })
@@ -390,7 +534,16 @@ fn add_pointer_controllers(
                 }
                 note_pointer(&mut st, gx, gy);
                 let hit = st.selection.hit(gx, gy, HIT_RADIUS);
-                if st.drawing() && hit == Hit::Outside {
+                if st.mode() == LaunchMode::Screen && !(st.drawing() && hit == Hit::Inside) {
+                    // Screen mode: a click picks the screen.
+                    if let Some(i) = st.screen_at(gx, gy) {
+                        select_screen(&mut st, i);
+                        if let Some(launcher) = st.launcher.as_mut() {
+                            launcher.screen_picked = true;
+                        }
+                    }
+                    None
+                } else if st.drawing() && hit == Hit::Outside {
                     // Markers only go inside the selection.
                     None
                 } else if st.drawing() && hit == Hit::Inside {
@@ -467,13 +620,14 @@ fn add_pointer_controllers(
         click.connect_pressed(move |gesture, n_press, x, y| {
             let Some(shared) = weak.upgrade() else { return };
             let (gx, gy) = global(x, y);
-            let (inside, has_selection, tool, copy_mode) = {
+            let (inside, has_selection, tool, copy_mode, screen_mode) = {
                 let st = shared.borrow();
                 (
                     st.selection.rect().is_some_and(|r| r.contains(gx, gy)),
                     st.selection.rect().is_some(),
                     st.tool,
                     st.copy_mode,
+                    st.mode() == LaunchMode::Screen,
                 )
             };
             match gesture.current_button() {
@@ -481,6 +635,7 @@ fn add_pointer_controllers(
                     accept(&shared, default_action(copy_mode));
                 }
                 gdk::BUTTON_SECONDARY if tool.draws() => set_tool(&shared, Tool::Select),
+                gdk::BUTTON_SECONDARY if has_selection && screen_mode => finish(&shared, None),
                 gdk::BUTTON_SECONDARY if has_selection => {
                     shared.borrow_mut().selection.set(None);
                     refresh(&shared);
@@ -521,16 +676,50 @@ fn add_pointer_controllers(
     view.add_controller(motion);
 }
 
-/// Record the pointer position. The first one also places the "Include
-/// pointer" cursor into the frozen desktop.
+/// Record the pointer position. The first one is where the pointer was when
+/// the screen was frozen: it places the "Include pointer" cursor, the launcher
+/// panel and, in Screen mode, the selected screen.
 fn note_pointer(st: &mut State, x: f64, y: f64) {
     st.pointer = Some((x, y));
-    if let Some(cursor) = st.pending_cursor.take() {
-        let mut desktop = (*st.desktop).clone();
-        capture::pointer::composite(&mut desktop, st.layout, (x, y), &cursor);
+    if st.frozen_pointer.is_some() {
+        return;
+    }
+    st.frozen_pointer = Some((x, y));
+    update_desktop(st);
+    let screen = st.screen_at(x, y);
+    let follow = st
+        .launcher
+        .as_ref()
+        .is_some_and(|l| l.mode == LaunchMode::Screen && !l.screen_picked);
+    if let Some(launcher) = &st.launcher {
+        launcher.screen.set(screen.or(Some(0)));
+    }
+    if follow && let Some(i) = screen {
+        select_screen(st, i);
+    }
+}
+
+/// Rebuild the shown desktop: the frozen one, with the pointer if wanted.
+fn update_desktop(st: &mut State) {
+    let desktop = match (&st.cursor, st.frozen_pointer) {
+        (Some(cursor), Some(at)) if st.include_pointer => {
+            let mut desktop = (*st.plain).clone();
+            capture::pointer::composite(&mut desktop, st.layout, at, cursor);
+            Arc::new(desktop)
+        }
+        _ => Arc::clone(&st.plain),
+    };
+    if !Arc::ptr_eq(&desktop, &st.desktop) {
         st.texture = clipboard::texture(&desktop);
-        st.desktop = Arc::new(desktop);
+        st.desktop = desktop;
         st.magnifier.replace(None);
+    }
+}
+
+/// Select screen `index` whole (Screen mode).
+fn select_screen(st: &mut State, index: usize) {
+    if let Some(area) = st.screens.get(index).map(|s| s.area) {
+        st.selection.set(Some(area));
     }
 }
 
@@ -568,6 +757,76 @@ fn on_toolbar(shared: &Shared, event: ToolbarEvent) {
         ToolbarEvent::Undo => history(shared, Document::undo),
         ToolbarEvent::Redo => history(shared, Document::redo),
     }
+}
+
+fn on_launcher(shared: &Shared, event: LauncherEvent) {
+    match event {
+        LauncherEvent::Mode(mode) => set_mode(shared, mode),
+        LauncherEvent::Pointer(on) => {
+            let mut st = shared.borrow_mut();
+            st.include_pointer = on && st.cursor.is_some();
+            let _ = st.settings.set_boolean(INCLUDE_POINTER, on);
+            update_desktop(&mut st);
+            drop(st);
+            refresh(shared);
+        }
+        LauncherEvent::Delay(delay) => {
+            commit_text(shared);
+            let mut st = shared.borrow_mut();
+            if let Some(launcher) = st.launcher.as_mut() {
+                launcher.delay = delay;
+            }
+            let _ = st.settings.set_int(CAPTURE_DELAY, delay as i32);
+            if delay > 0 {
+                st.tool = Tool::Select;
+            }
+            drop(st);
+            refresh(shared);
+        }
+        LauncherEvent::Capture => accept(shared, Action::Capture),
+        LauncherEvent::Copy => accept(shared, Action::Copy),
+        LauncherEvent::Close => finish(shared, None),
+    }
+}
+
+/// Switch the launcher between a region and a whole screen. The region is
+/// kept, so switching back restores it.
+fn set_mode(shared: &Shared, mode: LaunchMode) {
+    commit_text(shared);
+    {
+        let mut st = shared.borrow_mut();
+        let Some(launcher) = st.launcher.as_ref() else {
+            return;
+        };
+        if launcher.mode == mode || st.dragging() {
+            drop(st);
+            refresh(shared);
+            return;
+        }
+        let saved = launcher.region;
+        let current = st.selection.rect();
+        let pointer_known = st.pointer.is_some();
+        match mode {
+            LaunchMode::Screen => {
+                let index = st
+                    .pointer
+                    .and_then(|(x, y)| st.screen_at(x, y))
+                    .unwrap_or(0);
+                select_screen(&mut st, index);
+            }
+            LaunchMode::Region => st.selection.set(saved),
+        }
+        if let Some(launcher) = st.launcher.as_mut() {
+            if mode == LaunchMode::Screen {
+                launcher.region = current;
+            }
+            launcher.mode = mode;
+            // Without a pointer position yet, Screen mode follows it once known.
+            launcher.screen_picked = pointer_known;
+        }
+        let _ = st.settings.set_string(LAUNCHER_MODE, mode.id());
+    }
+    refresh(shared);
 }
 
 fn set_tool(shared: &Shared, tool: Tool) {
@@ -680,6 +939,21 @@ fn handle_key(
     let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
     let step = if ctrl { 10.0 } else { 1.0 };
 
+    // Launcher options: Alt+R / Alt+S pick the mode, Alt+P the pointer.
+    // (Plain letters choose marker tools.)
+    if alt && !ctrl && shared.borrow().launcher.is_some() {
+        let event = match keyval.to_lower() {
+            gdk::Key::r => Some(LauncherEvent::Mode(LaunchMode::Region)),
+            gdk::Key::s => Some(LauncherEvent::Mode(LaunchMode::Screen)),
+            gdk::Key::p => Some(LauncherEvent::Pointer(!shared.borrow().include_pointer)),
+            _ => None,
+        };
+        if let Some(event) = event {
+            on_launcher(shared, event);
+            return glib::Propagation::Stop;
+        }
+    }
+
     let arrow = match keyval {
         gdk::Key::Left | gdk::Key::KP_Left => Some((-step, 0.0)),
         gdk::Key::Right | gdk::Key::KP_Right => Some((step, 0.0)),
@@ -687,7 +961,9 @@ fn handle_key(
         gdk::Key::Down | gdk::Key::KP_Down => Some((0.0, step)),
         _ => None,
     };
-    if let Some((dx, dy)) = arrow {
+    if let Some((dx, dy)) = arrow
+        && shared.borrow().mode() == LaunchMode::Region
+    {
         {
             let mut st = shared.borrow_mut();
             if shift {
@@ -710,7 +986,7 @@ fn handle_key(
         gdk::Key::z if ctrl && shift => history(shared, Document::redo),
         gdk::Key::z if ctrl => history(shared, Document::undo),
         gdk::Key::y if ctrl => history(shared, Document::redo),
-        gdk::Key::a if ctrl => {
+        gdk::Key::a if ctrl && shared.borrow().mode() == LaunchMode::Region => {
             {
                 let mut st = shared.borrow_mut();
                 let areas = st.areas();
@@ -735,7 +1011,7 @@ fn handle_key(
             // Tool shortcuts, once there is something to draw on.
             let tool = key.to_unicode().and_then(Tool::from_key);
             match tool {
-                Some(tool) if shared.borrow().selection.rect().is_some() => {
+                Some(tool) if shared.borrow().drawing_possible() => {
                     set_tool(shared, tool);
                 }
                 _ => return glib::Propagation::Proceed,
@@ -778,18 +1054,63 @@ fn refresh(shared: &Shared) {
     st.toolbar
         .sync(st.tool, &st.style, st.doc.can_undo(), st.doc.can_redo());
     let toolbar: gtk::Widget = st.toolbar.root.clone().upcast();
+    let show_toolbar = st.markers_enabled();
+
+    // The launcher panel: bottom centre of its screen, out of the way while
+    // a selection is dragged.
+    let panel = st.launcher.as_ref().map(|launcher| {
+        launcher
+            .bar
+            .sync(launcher.mode, st.include_pointer, launcher.delay);
+        let root: gtk::Widget = launcher.bar.root.clone().upcast();
+        let index = launcher.screen.get().unwrap_or(0);
+        if let Some(screen) = st.screens.get(index)
+            && root.parent().as_ref() != Some(screen.overlay.upcast_ref())
+        {
+            if let Some(old) = root.parent().and_downcast::<gtk::Overlay>() {
+                old.remove_overlay(&root);
+            }
+            screen.overlay.add_overlay(&root);
+        }
+        root.set_visible(st.selection.drag_kind().is_none());
+        (index, root)
+    });
+    // Where the panel is on `screen`, for keeping the toolbar off it.
+    let panel_rect = |i: usize, area: &RectF| -> RectF {
+        match &panel {
+            Some((index, root)) if *index == i => {
+                let (width, height) = natural_size(root);
+                RectF::new(
+                    area.x + (area.width - width) / 2.0,
+                    area.bottom() - f64::from(launcher_bar::PANEL_MARGIN) - height,
+                    width,
+                    height,
+                )
+            }
+            // Nothing in the way.
+            _ => RectF::new(area.x - 1e6, area.y - 1e6, 0.0, 0.0),
+        }
+    };
 
     for (i, screen) in st.screens.iter().enumerate() {
         screen.view.queue_draw();
-        screen.hint.set_visible(selection.is_none() && !dragging);
+        screen
+            .hint
+            .set_visible(selection.is_none() && !dragging && st.mode() == LaunchMode::Region);
 
         match selection {
             Some(r) if bar_screen == Some(i) => {
-                screen.bar.set_visible(true);
-                let (width, height) = natural_size(screen.bar.upcast_ref());
-                let (x, y) = region::place_bar(&r, width, height, &screen.area, BAR_MARGIN);
-                set_position(screen.bar.upcast_ref(), &screen.area, x, y);
-                let bar = RectF::new(x, y, width, height);
+                // The launcher panel replaces the bar.
+                let bar = if panel.is_some() {
+                    screen.bar.set_visible(false);
+                    panel_rect(i, &screen.area)
+                } else {
+                    screen.bar.set_visible(true);
+                    let (width, height) = natural_size(screen.bar.upcast_ref());
+                    let (x, y) = region::place_bar(&r, width, height, &screen.area, BAR_MARGIN);
+                    set_position(screen.bar.upcast_ref(), &screen.area, x, y);
+                    RectF::new(x, y, width, height)
+                };
 
                 // The marker toolbar lives on the same screen as the bar.
                 if st.toolbar_screen.get() != Some(i) {
@@ -799,7 +1120,7 @@ fn refresh(shared: &Shared) {
                     screen.overlay.add_overlay(&toolbar);
                     st.toolbar_screen.set(Some(i));
                 }
-                toolbar.set_visible(true);
+                toolbar.set_visible(show_toolbar);
                 let (width, height) = natural_size(&toolbar);
                 let (x, y) =
                     region::place_toolbar(&r, width, height, &screen.area, BAR_MARGIN, &bar);
@@ -809,7 +1130,7 @@ fn refresh(shared: &Shared) {
         }
 
         match (selection, &size_text) {
-            (Some(r), Some(text)) if label_screen == Some(i) => {
+            (Some(r), Some(text)) if label_screen == Some(i) && st.mode() == LaunchMode::Region => {
                 screen.size_label.set_text(text);
                 screen.size_label.set_visible(true);
                 let (width, height) = natural_size(screen.size_label.upcast_ref());
@@ -862,6 +1183,19 @@ fn accept(shared: &Shared, action: Action) {
         {
             eprintln!("markshot: could not remember the region: {err}");
         }
+        let delay = st.delay();
+        if delay > 0 {
+            // Grab again after the countdown (no markers: see markers_enabled).
+            let delayed = Delayed {
+                rect,
+                scale: st.native_scale(&r),
+                action,
+                delay,
+            };
+            drop(st);
+            finish(shared, Some(Outcome::Delayed(delayed)));
+            return;
+        }
         let copy = action == Action::Copy || st.settings.boolean(COPY_TO_CLIPBOARD);
         (
             Arc::clone(&st.desktop),
@@ -891,11 +1225,11 @@ fn accept(shared: &Shared, action: Action) {
         }
         finish(
             &shared,
-            Some(Selected {
+            Some(Outcome::Done(Selected {
                 image,
                 action,
                 copied,
-            }),
+            })),
         );
     });
 }
@@ -937,13 +1271,14 @@ fn burn_in_markers(st: &State, rect: Rect, image: RgbaImage) -> RgbaImage {
 }
 
 /// Close every overlay window and deliver the result (once).
-fn finish(shared: &Shared, result: Option<Selected>) {
+fn finish(shared: &Shared, result: Option<Outcome>) {
     let (screens, sender) = {
         let mut st = shared.borrow_mut();
         let Some(sender) = st.sender.take() else {
             return;
         };
         st.text = None;
+        ACTIVE.set(Weak::new());
         (std::mem::take(&mut st.screens), sender)
     };
     for screen in screens {
@@ -965,6 +1300,7 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
     snapshot.translate(&graphene::Point::new(-area.x as f32, -area.y as f32));
     snapshot.append_texture(&st.texture, &st.layout_bounds());
     if let Some(r) = st.selection.rect()
+        && st.markers_enabled()
         && (!st.doc.is_empty() || st.draft.is_some())
     {
         snapshot.push_clip(&graphene::Rect::new(
@@ -1009,7 +1345,13 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             shade(x1, y0, w, y1);
 
             // Border just outside the selection, so it never covers content.
-            let outline = graphene::Rect::new(x0 - 2.0, y0 - 2.0, x1 - x0 + 4.0, y1 - y0 + 4.0);
+            // A whole screen has no outside: draw it inside, so it shows (the
+            // border is drawn inward from the rectangle).
+            let outline = if st.mode() == LaunchMode::Screen {
+                graphene::Rect::new(x0, y0, x1 - x0, y1 - y0)
+            } else {
+                graphene::Rect::new(x0 - 2.0, y0 - 2.0, x1 - x0 + 4.0, y1 - y0 + 4.0)
+            };
             snapshot.append_border(
                 &gsk::RoundedRect::from_rect(outline, 0.0),
                 &[2.0; 4],
@@ -1017,7 +1359,7 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             );
 
             let selecting = st.selection.drag_kind() == Some(DragKind::Create);
-            if !selecting && st.draft.is_none() {
+            if !selecting && st.draft.is_none() && st.mode() == LaunchMode::Region {
                 for handle in Handle::ALL {
                     let (hx, hy) = handle.point(&r);
                     draw_handle(snapshot, (hx - area.x) as f32, (hy - area.y) as f32);
