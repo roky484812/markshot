@@ -70,6 +70,25 @@ pub fn start(
     copy_only: bool,
     delay: u32,
 ) {
+    spawn(app, settings, move |app, settings| async move {
+        run(&app, &settings, mode, copy_only, delay).await
+    });
+}
+
+/// Open the launcher: freeze the screen and let the user pick a region or a
+/// screen, the pointer and the delay. Ignored if a capture is running.
+pub fn launch(app: &adw::Application, settings: &gio::Settings) {
+    spawn(app, settings, |app, settings| async move {
+        run_launcher(&app, &settings).await
+    });
+}
+
+/// Run one capture job at a time, reporting failures.
+fn spawn<F, Fut>(app: &adw::Application, settings: &gio::Settings, job: F)
+where
+    F: FnOnce(adw::Application, gio::Settings) -> Fut + 'static,
+    Fut: Future<Output = Result<(), CaptureError>> + 'static,
+{
     if BUSY.replace(true) {
         return;
     }
@@ -79,13 +98,78 @@ pub fn start(
         // Stay alive while no window is open (during the delay and the
         // portal call), even when not running in the background.
         let _hold = app.hold();
-        let result = run(&app, &settings, mode, copy_only, delay).await;
+        let result = job(app.clone(), settings).await;
         BUSY.set(false);
         if let Err(err) = result {
             eprintln!("markshot: capture failed: {err}");
             notify::failed(&app, &err.to_string());
         }
     });
+}
+
+async fn run_launcher(
+    app: &adw::Application,
+    settings: &gio::Settings,
+) -> Result<(), CaptureError> {
+    let desktop = grab_desktop().await?;
+    let options = overlay::Options {
+        copy_mode: false,
+        launcher: true,
+        cursor: Some(pointer::Cursor::load()),
+    };
+    match overlay::select_region(app, settings, desktop, options).await {
+        None => Ok(()),
+        Some(outcome) => finish_selection(app, settings, outcome).await,
+    }
+}
+
+/// Deliver what the overlay produced.
+async fn finish_selection(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    outcome: overlay::Outcome,
+) -> Result<(), CaptureError> {
+    match outcome {
+        overlay::Outcome::Done(selected) => {
+            let copy_only = selected.action == overlay::Action::Copy;
+            let toast = Toast::show(app);
+            deliver(
+                app,
+                settings,
+                toast,
+                selected.image,
+                copy_only,
+                selected.copied,
+            )
+            .await
+        }
+        overlay::Outcome::Delayed(delayed) => capture_later(app, settings, delayed).await,
+    }
+}
+
+/// A delayed launcher capture: count down, grab the screen again and crop
+/// the chosen area from the new image.
+async fn capture_later(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    delayed: overlay::Delayed,
+) -> Result<(), CaptureError> {
+    if !overlay::countdown::run(app, delayed.delay).await {
+        return Ok(());
+    }
+    let mut desktop = grab_desktop().await?;
+    let cursor = settings
+        .boolean(INCLUDE_POINTER)
+        .then(pointer::Cursor::load);
+    let toast = Toast::show(app);
+    draw_pointer(&mut desktop, &toast, cursor.as_ref()).await;
+    let image = match desktop_layout() {
+        Some(layout) => crop_logical(&desktop, layout, delayed.rect, delayed.scale),
+        None => None,
+    }
+    .unwrap_or(desktop);
+    let copy_only = delayed.action == overlay::Action::Copy;
+    deliver(app, settings, toast, image, copy_only, false).await
 }
 
 async fn run(
@@ -107,22 +191,15 @@ async fn run(
 
     match mode {
         CaptureMode::Region => {
-            let Some(selected) =
-                overlay::select_region(app, settings, desktop, copy_only, cursor).await
-            else {
-                return Ok(()); // cancelled
+            let options = overlay::Options {
+                copy_mode: copy_only,
+                launcher: false,
+                cursor,
             };
-            let copy_only = selected.action == overlay::Action::Copy;
-            let toast = Toast::show(app);
-            deliver(
-                app,
-                settings,
-                toast,
-                selected.image,
-                copy_only,
-                selected.copied,
-            )
-            .await
+            match overlay::select_region(app, settings, desktop, options).await {
+                None => Ok(()), // cancelled
+                Some(outcome) => finish_selection(app, settings, outcome).await,
+            }
         }
         CaptureMode::Monitor => {
             let toast = Toast::show(app);

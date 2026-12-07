@@ -47,7 +47,7 @@ pub fn spawn(tray: MarkTray) -> Result<Handle, ksni::Error> {
     tray.assume_sni_available(true).spawn()
 }
 
-fn delay_label(seconds: u32) -> String {
+pub fn delay_label(seconds: u32) -> String {
     match seconds {
         0 => "No delay".to_owned(),
         1 => "1 second".to_owned(),

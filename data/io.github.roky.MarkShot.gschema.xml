@@ -78,5 +78,14 @@
       <summary>Marker width</summary>
       <description>Line width of new markers in logical pixels.</description>
     </key>
+    <key name="launcher-mode" type="s">
+      <choices>
+        <choice value="region"/>
+        <choice value="screen"/>
+      </choices>
+      <default>'region'</default>
+      <summary>Launcher mode</summary>
+      <description>What the launcher captures when it opens: a region or a whole screen (the last one used).</description>
+    </key>
   </schema>
 </schemalist>
