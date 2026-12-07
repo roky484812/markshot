@@ -684,6 +684,31 @@ Tasks
    the overlay (limited on Wayland, see §2.5; exact with the GNOME helper).
 4. **Capture** page in Preferences.
 
+Implementation notes (as built):
+- The countdown is a small card window ("Capturing in 3", Cancel), not a
+  full-screen overlay, so the desktop stays usable during the delay (open the
+  menu you want to capture). Esc, Cancel or closing it cancels. It is
+  destroyed 450 ms before the grab so the close animation is not in the shot.
+- Include pointer: Wayland apps can't read the pointer position, so MarkShot
+  uses the pointer-enter event of the full-screen window that appears right
+  after the grab (the region overlay, or the transparent toast for screen and
+  monitor captures). The pointer hasn't moved in between, so that position is
+  where it was in the frozen frame. If no event arrives within 600 ms the
+  shot is saved without a pointer and a warning is logged.
+- The cursor image comes from the user's Xcursor theme
+  (`org.gnome.desktop.interface` `cursor-theme`/`cursor-size`, following
+  `Inherits`, then Adwaita), scaled to the monitor scale; a built-in arrow is
+  the fallback.
+- Bug found while testing: a `resizable(false)` window ignores the fullscreen
+  size, so the toast was a small centred window and only saw the pointer when
+  it was at the centre. The toast is resizable now.
+- Preferences now has General and Capture pages; Capture holds Delay, Include
+  Pointer and the region options.
+- Tested in a private headless GNOME Shell 50 (input via Mutter
+  RemoteDesktop): the countdown shows and Esc cancels it with no file saved;
+  delayed and immediate screen captures contain the cursor at the pointer
+  position; the region overlay shows the cursor in the frozen screen.
+
 Commits (branch `phase-5-options`, tag `v0.5.0`):
 - `feat(capture): add delay countdown`
 - `feat(capture): add include-pointer option`
