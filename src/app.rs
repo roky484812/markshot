@@ -87,7 +87,7 @@ fn dispatch(app: &adw::Application, service: &Service, command: Command) {
 }
 
 /// The app action (and parameter) that carries out a command, if any.
-fn command_action(command: &Command) -> Option<(&'static str, Option<glib::Variant>)> {
+pub fn command_action(command: &Command) -> Option<(&'static str, Option<glib::Variant>)> {
     match command {
         Command::Open | Command::Background => None,
         Command::Launcher => Some(("launcher", None)),
@@ -170,9 +170,24 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         .activate(|app: &adw::Application, _, _| not_available_yet(app, "The annotation editor"))
         .build();
 
-    let reset_shortcuts = gio::ActionEntry::builder("reset-shortcuts")
-        .activate(|app: &adw::Application, _, _| not_available_yet(app, "Keyboard shortcuts"))
-        .build();
+    let reset_shortcuts = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("reset-shortcuts")
+            .activate(move |_, _, _| service.reset_shortcuts())
+            .build()
+    };
+
+    let suspend_shortcuts = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("suspend-shortcuts")
+            .parameter_type(Some(&bool::static_variant_type()))
+            .activate(move |_, _, param| {
+                if let Some(suspended) = param.and_then(|p| p.get::<bool>()) {
+                    service.suspend_shortcuts(suspended);
+                }
+            })
+            .build()
+    };
 
     let open_folder = {
         let service = Rc::clone(service);
@@ -199,6 +214,7 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         launcher,
         editor,
         reset_shortcuts,
+        suspend_shortcuts,
         open_folder,
         preferences,
         quit,

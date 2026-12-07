@@ -1,5 +1,5 @@
-//! The resident background service: tray icon, staying alive without windows,
-//! and the "Start on login" setting.
+//! The resident background service: tray icon, global shortcuts, staying
+//! alive without windows, and the "Start on login" setting.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -7,9 +7,13 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-use crate::settings::{self, CAPTURE_DELAY, RUN_IN_BACKGROUND, SHOW_TRAY_ICON, START_ON_LOGIN};
+use crate::settings::{
+    self, CAPTURE_DELAY, RUN_IN_BACKGROUND, SHORTCUTS_ENABLED, SHOW_TRAY_ICON, START_ON_LOGIN,
+    TAKEOVER_PRINT_KEY,
+};
+use crate::shortcuts::{self, Shortcuts};
 use crate::tray::{self, MarkTray, TrayAction};
-use crate::{autostart, cli::CaptureMode};
+use crate::{app, autostart, cli, cli::CaptureMode};
 
 pub struct Service {
     app: adw::Application,
@@ -19,18 +23,33 @@ pub struct Service {
     hold: RefCell<Option<gio::ApplicationHoldGuard>>,
     /// Started with `--background`: stay alive regardless of `run-in-background`.
     background_mode: Cell<bool>,
+    shortcuts: Shortcuts,
 }
 
 impl Service {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let (tray_tx, tray_rx) = async_channel::unbounded();
+        let (shortcut_tx, shortcut_rx) = async_channel::unbounded::<String>();
+        let settings = settings::new();
         let service = Rc::new(Self {
             app: app.clone(),
-            settings: settings::new(),
+            shortcuts: Shortcuts::new(&settings, shortcut_tx),
+            settings,
             tray: RefCell::new(None),
             tray_tx,
             hold: RefCell::new(None),
             background_mode: Cell::new(false),
+        });
+
+        // Portal shortcuts arrive here (GNOME runs `markshot --…` instead).
+        let app = app.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(id) = shortcut_rx.recv().await {
+                let command = shortcuts::args_for(&id).and_then(cli::parse_args);
+                if let Some((name, param)) = command.as_ref().and_then(app::command_action) {
+                    app.activate_action(name, param.as_ref());
+                }
+            }
         });
 
         let weak = Rc::downgrade(&service);
@@ -53,6 +72,13 @@ impl Service {
         self.watch(SHOW_TRAY_ICON, |s| s.update_tray());
         self.watch(RUN_IN_BACKGROUND, |s| s.update_hold());
         self.watch(START_ON_LOGIN, |s| s.update_autostart());
+        for key in shortcuts::ACTIONS
+            .iter()
+            .map(|a| a.key)
+            .chain([SHORTCUTS_ENABLED, TAKEOVER_PRINT_KEY])
+        {
+            self.watch(key, |s| s.shortcuts.sync());
+        }
         self.watch(CAPTURE_DELAY, |s| {
             let delay = settings::capture_delay(&s.settings);
             if let Some(handle) = s.tray.borrow().as_ref() {
@@ -63,6 +89,17 @@ impl Service {
         self.update_tray();
         self.update_hold();
         self.update_autostart();
+        self.shortcuts.sync();
+    }
+
+    /// Pause MarkShot's shortcuts while Preferences records a new one.
+    pub fn suspend_shortcuts(&self, suspended: bool) {
+        self.shortcuts.suspend(suspended);
+    }
+
+    /// Remove MarkShot's shortcuts and give Print back to GNOME.
+    pub fn reset_shortcuts(&self) {
+        self.shortcuts.reset();
     }
 
     /// Keep running with no windows open (`markshot --background`).
