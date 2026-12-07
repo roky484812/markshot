@@ -771,12 +771,53 @@ which was checked on Ubuntu 26.04.)
 Done when: every shortcut works from any app; the launcher opens in under
 about 300 ms; turning takeover off gives Print back to GNOME.
 
+Implementation notes (as built):
+- The launcher is the region overlay with a panel at the bottom of the screen
+  the pointer is on (`overlay/launcher_bar.rs`). Region / Screen are
+  switched with **Alt+R / Alt+S** and the pointer with **Alt+P**: the plain
+  letters already choose marker tools (phase 4). Screen mode selects the
+  screen under the pointer; a click picks another. The region is kept while
+  in Screen mode.
+- The Window button, Ctrl+E (Annotate) and the photo/video toggle are left
+  out until phases 7, 8 and 10 instead of showing disabled controls.
+- Delay in the launcher: Capture reads "Capture in N s"; the overlay closes,
+  counts down and grabs the same area again. Markers belong to the frozen
+  image, so they are hidden while a delay is set.
+- Running the launcher again while it is open closes it (like Print in GNOME).
+- Shortcuts are settings (`shortcut-*`, GTK accelerator strings, empty =
+  off). On GNOME-family desktops they become `markshot-<id>` custom
+  keybindings whose commands run `markshot --…` (by name for installed
+  copies, by full path for dev builds); other entries in
+  `custom-keybindings` are never touched or reordered. Elsewhere they go to
+  the GlobalShortcuts portal (written for KDE, not tested there yet).
+- Takeover switches off `show-screenshot-ui` and `screenshot` (Print,
+  Shift+Print) after MarkShot's own Print keys are in place, and restores
+  them first when switched off, so Print always has a handler. Alt+Print stays
+  GNOME's until window capture exists. `--reset-shortcuts` removes everything
+  and sets `shortcuts-enabled` off.
+- The recorder in Preferences pauses MarkShot's own keys while it listens.
+  The compositor's shortcut inhibitor was tried first, but GNOME then shows an
+  "Allow inhibiting shortcuts" prompt.
+- Conflicts are found by comparing parsed accelerators against GNOME Shell,
+  window manager, media keys, the user's custom shortcuts and MarkShot's own.
+- Uninstalling can't touch per-user settings, so the README says to run
+  `markshot --reset-shortcuts` first (otherwise Print stays off after a
+  takeover). Phase 11 may revisit this.
+- Tested in a private headless GNOME Shell 50 with its own dconf database
+  (`XDG_CONFIG_HOME`), `gsd-media-keys` and a stand-in for gnome-keyring's
+  GetEnvironment: Super+Shift+S and (with takeover) Print open the launcher;
+  takeover on/off and `--reset-shortcuts` leave GNOME's keys and a
+  pre-existing user shortcut exactly as before; recording Super+Shift+Print
+  while it was registered recorded it instead of running it. Launcher: region
+  500×300 capture, Screen mode, Alt+R/S/P, closing by running it again, and
+  the delayed capture. Not measured: launcher open time (the portal grab
+  dominates it).
+
 Commits (branch `phase-6-launcher-shortcuts`, tag `v0.6.0`):
-- `feat(launcher): add launcher panel with region, screen and window modes`
-- `feat(shortcuts): register GNOME custom keybindings for MarkShot actions`
-- `feat(shortcuts): add GlobalShortcuts portal backend for KDE`
-- `feat(shortcuts): optional Print key takeover with backup and restore`
+- `feat(launcher): add launcher panel with region and screen modes`
+- `feat(shortcuts): register global shortcuts and the Print key takeover`
 - `feat(prefs): add shortcuts page with recorder and reset`
+- `docs: describe shortcuts and phase 6`
 
 ---
 
@@ -797,6 +838,9 @@ Tasks
 4. On X11, window rectangles come from `x11rb` (`_NET_CLIENT_LIST_STACKING`).
 5. Everywhere else, window mode falls back to `Screenshot::request().interactive(true)`.
 6. Decorations and shadow options (frame rectangle vs. buffer rectangle) where known.
+7. From phase 6: add the **Window** mode to the launcher panel (Alt+W), a
+   window shortcut setting, and take over Alt+Print (`screenshot-window`)
+   with the Print key takeover.
 
 Commits (branch `phase-7-window`, tag `v0.7.0`):
 - `feat(helper): add optional GNOME helper exposing window geometry`

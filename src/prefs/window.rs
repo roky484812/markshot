@@ -30,7 +30,11 @@ fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWi
         .build();
 
     let stack = adw::ViewStack::new();
-    for page in [general_page(settings), capture_page(settings)] {
+    for page in [
+        general_page(settings),
+        capture_page(settings),
+        super::shortcuts::page(settings),
+    ] {
         let name = page.title().to_lowercase();
         let icon = page.icon_name();
         stack.add_titled_with_icon(

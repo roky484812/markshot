@@ -1,6 +1,6 @@
 [package]
 name = "markshot"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Spectacle-style screenshot and annotation tool"
@@ -11,9 +11,10 @@ publish = false
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
-ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4", "screenshot"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4", "global_shortcuts", "screenshot"] }
 async-channel = "2.5.0"
 clap = { version = "4.6.10", features = ["derive"] }
+futures-util = { version = "0.3", default-features = false }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
