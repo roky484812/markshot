@@ -5,8 +5,9 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 with GTK4 and libadwaita.
 
 > **Status:** early development: region, full-screen and current-screen capture,
-> markers on the selection (pen, arrow, shapes, text, numbers, blur) and Quick Copy
-> work (phase 4 of 11). Window capture, the launcher, the editor and recording are next.
+> markers on the selection (pen, arrow, shapes, text, numbers, blur), Quick Copy, a
+> delay countdown and an include-pointer option work (phase 5 of 11). The launcher,
+> window capture, the editor and recording are next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
