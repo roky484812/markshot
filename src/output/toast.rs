@@ -35,7 +35,9 @@ impl Toast {
             .application(app)
             .title("MarkShot")
             .decorated(false)
-            .resizable(false)
+            // Not `resizable(false)`: GTK then keeps the window at the pill's
+            // size, a small centred window instead of one covering the screen
+            // (so it also misses the pointer unless that is at the centre).
             .css_classes(["markshot-toast"])
             .child(&pill)
             .build();
