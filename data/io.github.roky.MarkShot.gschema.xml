@@ -87,5 +87,45 @@
       <summary>Launcher mode</summary>
       <description>What the launcher captures when it opens: a region or a whole screen (the last one used).</description>
     </key>
+    <key name="shortcuts-enabled" type="b">
+      <default>true</default>
+      <summary>Global shortcuts</summary>
+      <description>Register MarkShot's keyboard shortcuts with the desktop.</description>
+    </key>
+    <key name="shortcut-launcher" type="s">
+      <default>'&lt;Super&gt;&lt;Shift&gt;s'</default>
+      <summary>Launcher shortcut</summary>
+      <description>Opens the MarkShot launcher. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
+    <key name="shortcut-region" type="s">
+      <default>'&lt;Super&gt;&lt;Shift&gt;Print'</default>
+      <summary>Region shortcut</summary>
+      <description>Selects a region to capture. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
+    <key name="shortcut-screen" type="s">
+      <default>''</default>
+      <summary>All screens shortcut</summary>
+      <description>Captures all screens. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
+    <key name="shortcut-copy-region" type="s">
+      <default>'&lt;Control&gt;Print'</default>
+      <summary>Copy region shortcut</summary>
+      <description>Selects a region and copies it without saving. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
+    <key name="shortcut-copy-screen" type="s">
+      <default>'&lt;Control&gt;&lt;Shift&gt;Print'</default>
+      <summary>Copy screen shortcut</summary>
+      <description>Copies the current screen without saving. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
+    <key name="takeover-print-key" type="b">
+      <default>false</default>
+      <summary>Use the Print key</summary>
+      <description>On GNOME, Print opens the MarkShot launcher and Shift+Print captures all screens. GNOME's own screenshot keys are turned off and restored when this is switched off.</description>
+    </key>
+    <key name="gnome-keys-backup" type="a{sas}">
+      <default>{}</default>
+      <summary>Backup of GNOME's screenshot keys</summary>
+      <description>GNOME Shell's keys as they were before the Print key takeover, restored when it is switched off.</description>
+    </key>
   </schema>
 </schemalist>

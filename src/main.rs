@@ -8,6 +8,7 @@ mod overlay;
 mod prefs;
 mod service;
 mod settings;
+mod shortcuts;
 mod tray;
 
 /// Application ID, shared by the desktop file, GSettings schema and D-Bus name.

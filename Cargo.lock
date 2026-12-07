@@ -1017,6 +1017,7 @@ dependencies = [
  "ashpd",
  "async-channel",
  "clap",
+ "futures-util",
  "glib-build-tools",
  "gtk4",
  "image",

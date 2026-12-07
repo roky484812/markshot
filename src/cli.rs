@@ -195,6 +195,13 @@ pub fn parse() -> Command {
     Cli::parse().into_command()
 }
 
+/// Parse MarkShot arguments (without the program name), e.g. a shortcut's.
+pub fn parse_args(args: &[&str]) -> Option<Command> {
+    Cli::try_parse_from(std::iter::once("markshot").chain(args.iter().copied()))
+        .ok()
+        .map(Cli::into_command)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,6 +285,12 @@ mod tests {
             Command::ResetShortcuts
         );
         assert_eq!(parse_from(&["--quit"]).unwrap(), Command::Quit);
+    }
+
+    #[test]
+    fn parses_shortcut_arguments() {
+        assert_eq!(parse_args(&["--launcher"]), Some(Command::Launcher));
+        assert_eq!(parse_args(&["--bogus"]), None);
     }
 
     #[test]

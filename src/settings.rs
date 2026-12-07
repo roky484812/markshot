@@ -21,6 +21,14 @@ pub const LAST_REGION: &str = "last-region";
 pub const MARKER_COLOR: &str = "marker-color";
 pub const MARKER_WIDTH: &str = "marker-width";
 pub const LAUNCHER_MODE: &str = "launcher-mode";
+pub const SHORTCUTS_ENABLED: &str = "shortcuts-enabled";
+pub const SHORTCUT_LAUNCHER: &str = "shortcut-launcher";
+pub const SHORTCUT_REGION: &str = "shortcut-region";
+pub const SHORTCUT_SCREEN: &str = "shortcut-screen";
+pub const SHORTCUT_COPY_REGION: &str = "shortcut-copy-region";
+pub const SHORTCUT_COPY_SCREEN: &str = "shortcut-copy-screen";
+pub const TAKEOVER_PRINT_KEY: &str = "takeover-print-key";
+pub const GNOME_KEYS_BACKUP: &str = "gnome-keys-backup";
 
 /// Whether the MarkShot schema is installed (or found via `GSETTINGS_SCHEMA_DIR`).
 ///
