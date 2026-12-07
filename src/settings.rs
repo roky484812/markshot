@@ -9,6 +9,7 @@ pub const SHOW_TRAY_ICON: &str = "show-tray-icon";
 pub const START_ON_LOGIN: &str = "start-on-login";
 pub const RUN_IN_BACKGROUND: &str = "run-in-background";
 pub const CAPTURE_DELAY: &str = "capture-delay";
+pub const INCLUDE_POINTER: &str = "include-pointer";
 pub const AUTO_SAVE: &str = "auto-save";
 pub const SAVE_DIRECTORY: &str = "save-directory";
 pub const FILENAME_TEMPLATE: &str = "filename-template";

@@ -22,6 +22,11 @@
       <summary>Capture delay</summary>
       <description>Seconds to wait before taking a screenshot.</description>
     </key>
+    <key name="include-pointer" type="b">
+      <default>false</default>
+      <summary>Include pointer</summary>
+      <description>Draw the mouse pointer into screenshots.</description>
+    </key>
     <key name="auto-save" type="b">
       <default>true</default>
       <summary>Save automatically</summary>
