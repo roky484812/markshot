@@ -18,7 +18,7 @@ annotation editor and save / copy / share actions.
 | Language | **Rust** (stable, edition 2024, MSRV 1.92) |
 | UI | **gtk4-rs + libadwaita-rs** (native GNOME look) |
 | Build / package | `cargo` + **`cargo-deb`** → single `.deb` |
-| App ID | `io.github.roky.MarkShot` · package name `markshot` · binary `/usr/bin/markshot` · licence GPL-3.0-or-later |
+| App ID | `io.github.roky.MarkShot` · package name `markshot` · binary `/usr/bin/markshot` · licence MIT |
 
 ### Why this Rust stack
 - **One native binary** (`/usr/bin/markshot`) with a cold start of about
@@ -178,7 +178,7 @@ Project root: `/home/roky/Documents/markshot`
 markshot/                                    ← git repo root
 ├── PLAN.md                                  ← this file
 ├── README.md
-├── LICENSE                                  ← GPL-3.0-or-later
+├── LICENSE                                  ← MIT
 ├── Cargo.toml                               ← deps, features, [package.metadata.deb]
 ├── Cargo.lock                               ← committed (it's an application)
 ├── rust-toolchain.toml                      ← pins stable toolchain + clippy/rustfmt
