@@ -10,6 +10,7 @@
 //! Optionally MarkShot takes over GNOME's Print key ([`takeover`]).
 
 pub mod accel;
+pub mod conflicts;
 mod gnome;
 mod portal;
 mod takeover;
@@ -114,6 +115,11 @@ fn is_gnome_family(desktop: &str) -> bool {
     desktop
         .split(':')
         .any(|d| d.eq_ignore_ascii_case("GNOME") || d.eq_ignore_ascii_case("Unity"))
+}
+
+/// Whether the Print key takeover can work here.
+pub fn takeover_available() -> bool {
+    backend() == Backend::Gnome && takeover::available()
 }
 
 /// The shortcuts MarkShot wants registered now.

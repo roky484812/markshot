@@ -40,6 +40,12 @@ impl Accel {
         })
     }
 
+    /// Whether two accelerators are the same keys (key names compare without
+    /// case: `S` and `s` are one key).
+    pub fn same_keys(&self, other: &Accel) -> bool {
+        self.mods == other.mods && self.key.eq_ignore_ascii_case(&other.key)
+    }
+
     /// The trigger format of the XDG shortcuts spec (GlobalShortcuts portal),
     /// e.g. `LOGO+SHIFT+s`.
     pub fn to_portal_trigger(&self) -> String {
@@ -56,6 +62,20 @@ impl Accel {
         }
         parts.push(&self.key);
         parts.join("+")
+    }
+
+    /// A key without modifiers that would stop normal typing (letters, digits,
+    /// space, …). Keys like Print or F5 are fine alone.
+    pub fn blocks_typing(&self) -> bool {
+        let modified = self.mods & (CONTROL | ALT | SUPER) != 0;
+        let mut chars = self.key.chars();
+        let single = matches!((chars.next(), chars.next()), (Some(_), None));
+        let typing_key = single
+            || matches!(
+                self.key.to_ascii_lowercase().as_str(),
+                "space" | "return" | "tab" | "backspace" | "minus" | "equal" | "comma" | "period"
+            );
+        !modified && typing_key
     }
 }
 
@@ -94,6 +114,14 @@ mod tests {
     }
 
     #[test]
+    fn compares_keys_without_case_or_modifier_order() {
+        let a = Accel::parse("<Super><Shift>s").unwrap();
+        let b = Accel::parse("<Shift><Super>S").unwrap();
+        assert!(a.same_keys(&b));
+        assert!(!a.same_keys(&Accel::parse("<Super>s").unwrap()));
+    }
+
+    #[test]
     fn portal_triggers() {
         assert_eq!(
             Accel::parse("<Super><Shift>s").unwrap().to_portal_trigger(),
@@ -103,5 +131,15 @@ mod tests {
             Accel::parse("<Control>Print").unwrap().to_portal_trigger(),
             "CTRL+Print"
         );
+    }
+
+    #[test]
+    fn plain_typing_keys_are_rejected() {
+        assert!(Accel::parse("a").unwrap().blocks_typing());
+        assert!(Accel::parse("<Shift>a").unwrap().blocks_typing());
+        assert!(Accel::parse("space").unwrap().blocks_typing());
+        assert!(!Accel::parse("Print").unwrap().blocks_typing());
+        assert!(!Accel::parse("F5").unwrap().blocks_typing());
+        assert!(!Accel::parse("<Control>a").unwrap().blocks_typing());
     }
 }
