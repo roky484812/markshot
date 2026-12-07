@@ -21,6 +21,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.0" date="2026-12-07">
+      <description>
+        <p>Delay countdown with Cancel, an option to include the mouse pointer, and a Capture page in Preferences.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-06">
       <description>
         <p>Markers on the selection: pen, highlighter, line, arrow, rectangle, ellipse, text, numbered markers and blur, with undo/redo.</p>

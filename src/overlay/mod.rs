@@ -9,6 +9,7 @@
 //! appears in it.
 
 mod action_bar;
+pub mod countdown;
 pub mod region;
 mod toolbar;
 mod view;
@@ -24,7 +25,7 @@ use image::RgbaImage;
 use crate::annotate::model::{Annotation, Document, Point, Shape, Style, Tool, WIDTHS};
 use crate::annotate::render::{self, Background};
 use crate::annotate::{self};
-use crate::capture::{self, geometry, geometry::Rect};
+use crate::capture::{self, geometry, geometry::Rect, pointer::Cursor};
 use crate::output::clipboard;
 use crate::settings::{
     COPY_TO_CLIPBOARD, LAST_REGION, MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION,
@@ -99,6 +100,9 @@ struct State {
     pointer: Option<(f64, f64)>,
     show_magnifier: bool,
     copy_mode: bool,
+    /// The pointer to draw into the frozen desktop once we know where it is
+    /// ("Include pointer").
+    pending_cursor: Option<Cursor>,
     screens: Vec<Screen>,
     /// Taken when the overlay finishes; `None` means it's closed.
     sender: Option<async_channel::Sender<Option<Selected>>>,
@@ -191,6 +195,7 @@ pub async fn select_region(
     settings: &gio::Settings,
     desktop: RgbaImage,
     copy_mode: bool,
+    cursor: Option<Cursor>,
 ) -> Option<Selected> {
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
@@ -219,6 +224,7 @@ pub async fn select_region(
             pointer: None,
             show_magnifier: settings.boolean(SHOW_MAGNIFIER),
             copy_mode,
+            pending_cursor: cursor,
             screens: Vec::new(),
             sender: Some(sender),
             busy: false,
@@ -382,7 +388,7 @@ fn add_pointer_controllers(
                 if st.busy {
                     return;
                 }
-                st.pointer = Some((gx, gy));
+                note_pointer(&mut st, gx, gy);
                 let hit = st.selection.hit(gx, gy, HIT_RADIUS);
                 if st.drawing() && hit == Hit::Outside {
                     // Markers only go inside the selection.
@@ -420,7 +426,7 @@ fn add_pointer_controllers(
                     return;
                 }
                 let (gx, gy) = global(sx + dx, sy + dy);
-                st.pointer = Some((gx, gy));
+                note_pointer(&mut st, gx, gy);
                 match st.draft.as_mut() {
                     Some(draft) => draft.extend(Point::new(gx, gy)),
                     None => st.selection.update(gx, gy),
@@ -487,29 +493,45 @@ fn add_pointer_controllers(
     view.add_controller(click);
 
     let motion = gtk::EventControllerMotion::new();
-    {
+    let on_pointer = {
         let weak = weak.clone();
-        motion.connect_motion(move |controller, x, y| {
+        move |controller: &gtk::EventControllerMotion, x: f64, y: f64| {
             let Some(shared) = weak.upgrade() else { return };
             let cursor = {
                 let mut st = shared.borrow_mut();
                 let (gx, gy) = global(x, y);
-                st.pointer = Some((gx, gy));
+                note_pointer(&mut st, gx, gy);
                 // Keep the cursor of the drag in progress.
                 (!st.dragging()).then(|| st.cursor_at(gx, gy))
             };
             if let (Some(cursor), Some(widget)) = (cursor, controller.widget()) {
                 widget.set_cursor_from_name(Some(cursor));
             }
-            let st = shared.borrow();
-            if st.show_magnifier {
-                for screen in &st.screens {
-                    screen.view.queue_draw();
-                }
+            // The magnifier follows the pointer (and the cursor may just have
+            // been drawn into the frozen screen).
+            for screen in &shared.borrow().screens {
+                screen.view.queue_draw();
             }
-        });
-    }
+        }
+    };
+    // The window appearing under the pointer gives an enter event: that is
+    // where the pointer was when the screen was frozen.
+    motion.connect_enter(on_pointer.clone());
+    motion.connect_motion(on_pointer);
     view.add_controller(motion);
+}
+
+/// Record the pointer position. The first one also places the "Include
+/// pointer" cursor into the frozen desktop.
+fn note_pointer(st: &mut State, x: f64, y: f64) {
+    st.pointer = Some((x, y));
+    if let Some(cursor) = st.pending_cursor.take() {
+        let mut desktop = (*st.desktop).clone();
+        capture::pointer::composite(&mut desktop, st.layout, (x, y), &cursor);
+        st.texture = clipboard::texture(&desktop);
+        st.desktop = Arc::new(desktop);
+        st.magnifier.replace(None);
+    }
 }
 
 fn default_action(copy_mode: bool) -> Action {

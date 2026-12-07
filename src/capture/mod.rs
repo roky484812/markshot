@@ -1,6 +1,7 @@
 //! Taking screenshots and sending them to the clipboard, disk and notifications.
 
 pub mod geometry;
+pub mod pointer;
 mod portal;
 #[cfg(feature = "x11")]
 mod x11;
@@ -16,7 +17,9 @@ use image::RgbaImage;
 use crate::cli::CaptureMode;
 use crate::output::{self, clipboard, notify, save, toast::Toast};
 use crate::overlay;
-use crate::settings::{AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, SHOW_NOTIFICATION};
+use crate::settings::{
+    AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER, SHOW_NOTIFICATION,
+};
 use geometry::Rect;
 
 /// How long the "Copied" / "Saved" toast stays up.
@@ -92,16 +95,20 @@ async fn run(
     copy_only: bool,
     delay: u32,
 ) -> Result<(), CaptureError> {
-    if delay > 0 {
-        glib::timeout_future_seconds(delay).await;
+    if !overlay::countdown::run(app, delay).await {
+        return Ok(()); // cancelled during the countdown
     }
 
     // Grab first, then show any UI, so our windows never appear in the shot.
-    let desktop = grab_desktop().await?;
+    let mut desktop = grab_desktop().await?;
+    let cursor = settings
+        .boolean(INCLUDE_POINTER)
+        .then(pointer::Cursor::load);
 
     match mode {
         CaptureMode::Region => {
-            let Some(selected) = overlay::select_region(app, settings, desktop, copy_only).await
+            let Some(selected) =
+                overlay::select_region(app, settings, desktop, copy_only, cursor).await
             else {
                 return Ok(()); // cancelled
             };
@@ -119,15 +126,39 @@ async fn run(
         }
         CaptureMode::Monitor => {
             let toast = Toast::show(app);
+            draw_pointer(&mut desktop, &toast, cursor.as_ref()).await;
             let monitor = toast.monitor().await;
             let image = crop_to_monitor(desktop, monitor.as_ref());
             deliver(app, settings, toast, image, copy_only, false).await
         }
         _ => {
             let toast = Toast::show(app);
+            draw_pointer(&mut desktop, &toast, cursor.as_ref()).await;
             deliver(app, settings, toast, desktop, copy_only, false).await
         }
     }
+}
+
+/// Draw the pointer into `desktop` where the toast saw it (if wanted and known).
+async fn draw_pointer(desktop: &mut RgbaImage, toast: &Toast, cursor: Option<&pointer::Cursor>) {
+    let Some(cursor) = cursor else { return };
+    let (Some(at), Some(layout)) = (toast.pointer().await, desktop_layout()) else {
+        eprintln!("markshot: pointer position unknown; capturing without it");
+        return;
+    };
+    pointer::composite(desktop, layout, at, cursor);
+}
+
+/// The logical area covered by all monitors (what a desktop screenshot shows).
+pub fn desktop_layout() -> Option<Rect> {
+    let display = gdk::Display::default()?;
+    let monitors: Vec<Rect> = display
+        .monitors()
+        .iter::<gdk::Monitor>()
+        .filter_map(Result::ok)
+        .map(|m| logical_rect(&m))
+        .collect();
+    geometry::bounding_box(&monitors)
 }
 
 /// Save and/or copy `image` per the settings, then report the result in the

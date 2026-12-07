@@ -3,8 +3,9 @@ use gtk::{gio, glib};
 
 use crate::output::{self, filename};
 use crate::settings::{
-    AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND,
-    SAVE_DIRECTORY, SHOW_MAGNIFIER, SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
+    AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
+    REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY, SHOW_MAGNIFIER, SHOW_NOTIFICATION,
+    SHOW_TRAY_ICON, START_ON_LOGIN,
 };
 
 const WIDGET_NAME: &str = "markshot-preferences";
@@ -28,10 +29,30 @@ fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWi
         .revealed(false)
         .build();
 
+    let stack = adw::ViewStack::new();
+    for page in [general_page(settings), capture_page(settings)] {
+        let name = page.title().to_lowercase();
+        let icon = page.icon_name();
+        stack.add_titled_with_icon(
+            &page,
+            Some(&name),
+            &page.title(),
+            icon.as_deref().unwrap_or(""),
+        );
+    }
+    let header = adw::HeaderBar::builder()
+        .title_widget(
+            &adw::ViewSwitcher::builder()
+                .stack(&stack)
+                .policy(adw::ViewSwitcherPolicy::Wide)
+                .build(),
+        )
+        .build();
+
     let content = adw::ToolbarView::new();
-    content.add_top_bar(&adw::HeaderBar::new());
+    content.add_top_bar(&header);
     content.add_top_bar(&tray_banner);
-    content.set_content(Some(&general_page(settings)));
+    content.set_content(Some(&stack));
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -78,9 +99,35 @@ fn general_page(settings: &gio::Settings) -> adw::PreferencesPage {
         .build();
     page.add(&top_bar);
     page.add(&background);
-    page.add(&region_group(settings));
     page.add(&after_capture_group(settings));
     page.add(&saving_group(settings));
+    page
+}
+
+fn capture_page(settings: &gio::Settings) -> adw::PreferencesPage {
+    let delay = adw::SpinRow::builder()
+        .title("Delay")
+        .subtitle("Seconds to wait before capturing, with a countdown (also in the top-bar menu)")
+        .adjustment(&gtk::Adjustment::new(0.0, 0.0, 60.0, 1.0, 5.0, 0.0))
+        .numeric(true)
+        .build();
+    settings.bind(CAPTURE_DELAY, &delay, "value").build();
+
+    let group = adw::PreferencesGroup::builder().title("Capture").build();
+    group.add(&delay);
+    group.add(&switch_row(
+        settings,
+        INCLUDE_POINTER,
+        "Include Pointer",
+        "Draw the mouse pointer into screenshots",
+    ));
+
+    let page = adw::PreferencesPage::builder()
+        .title("Capture")
+        .icon_name("camera-photo-symbolic")
+        .build();
+    page.add(&group);
+    page.add(&region_group(settings));
     page
 }
 
