@@ -67,3 +67,15 @@ text.markshot-text-entry {
   background-color: alpha(black, 0.15);
   caret-color: white;
 }
+
+/* Delay countdown window. */
+window.markshot-countdown {
+  border-radius: 18px;
+  border: 1px solid alpha(currentColor, 0.15);
+}
+
+.markshot-countdown-number {
+  font-size: 56px;
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
