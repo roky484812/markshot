@@ -4,8 +4,12 @@
 //! Being a real, focused window matters on Wayland:
 //! - GNOME only lets a focused client set the clipboard;
 //! - the compositor opens it on the monitor with the pointer, which tells us
-//!   which screen "Current Screen" means (apps can't read the pointer position).
+//!   which screen "Current Screen" means (apps can't read the pointer position);
+//! - the pointer event it gets when it appears says where the pointer is, for
+//!   "Include pointer".
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -15,6 +19,8 @@ pub struct Toast {
     window: gtk::Window,
     icon: gtk::Image,
     label: gtk::Label,
+    /// First pointer position seen over the toast (window coordinates).
+    pointer: Rc<Cell<Option<(f64, f64)>>>,
 }
 
 impl Toast {
@@ -63,12 +69,33 @@ impl Toast {
         ));
         window.add_controller(keys);
 
+        let pointer = Rc::new(Cell::new(None));
+        let motion = gtk::EventControllerMotion::new();
+        {
+            let pointer = Rc::clone(&pointer);
+            motion.connect_enter(move |_, x, y| {
+                if pointer.get().is_none() {
+                    pointer.set(Some((x, y)));
+                }
+            });
+        }
+        {
+            let pointer = Rc::clone(&pointer);
+            motion.connect_motion(move |_, x, y| {
+                if pointer.get().is_none() {
+                    pointer.set(Some((x, y)));
+                }
+            });
+        }
+        window.add_controller(motion);
+
         window.fullscreen();
         window.present();
         Self {
             window,
             icon,
             label,
+            pointer,
         }
     }
 
@@ -81,6 +108,23 @@ impl Toast {
                 && let Some(monitor) = WidgetExt::display(&self.window).monitor_at_surface(&surface)
             {
                 return Some(monitor);
+            }
+            if Instant::now() > deadline {
+                return None;
+            }
+            glib::timeout_future(Duration::from_millis(16)).await;
+        }
+    }
+
+    /// Where the pointer is, in global logical coordinates, if the toast gets a
+    /// pointer event soon after appearing (it does when it opens under the pointer).
+    pub async fn pointer(&self) -> Option<(f64, f64)> {
+        let monitor = self.monitor().await?;
+        let deadline = Instant::now() + Duration::from_millis(600);
+        loop {
+            if let Some((x, y)) = self.pointer.get() {
+                let origin = monitor.geometry();
+                return Some((x + f64::from(origin.x()), y + f64::from(origin.y())));
             }
             if Instant::now() > deadline {
                 return None;
