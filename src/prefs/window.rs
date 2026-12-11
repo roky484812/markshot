@@ -132,6 +132,7 @@ fn capture_page(settings: &gio::Settings) -> adw::PreferencesPage {
         .build();
     page.add(&group);
     page.add(&region_group(settings));
+    page.add(&super::window_detection::group());
     page
 }
 
