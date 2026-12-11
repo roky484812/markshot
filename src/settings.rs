@@ -27,6 +27,7 @@ pub const SHORTCUT_REGION: &str = "shortcut-region";
 pub const SHORTCUT_SCREEN: &str = "shortcut-screen";
 pub const SHORTCUT_COPY_REGION: &str = "shortcut-copy-region";
 pub const SHORTCUT_COPY_SCREEN: &str = "shortcut-copy-screen";
+pub const SHORTCUT_ACTIVE_WINDOW: &str = "shortcut-active-window";
 pub const TAKEOVER_PRINT_KEY: &str = "takeover-print-key";
 pub const GNOME_KEYS_BACKUP: &str = "gnome-keys-backup";
 

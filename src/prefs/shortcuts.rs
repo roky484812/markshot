@@ -71,7 +71,8 @@ fn print_key_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     let row = adw::SwitchRow::builder()
         .title("Use the Print Key")
         .subtitle(
-            "Print opens the MarkShot launcher and Shift+Print captures all screens. \
+            "Print opens the MarkShot launcher, Shift+Print captures all screens and \
+             Alt+Print the active window. \
              GNOME's own screenshot keys come back when this is switched off.",
         )
         .build();
