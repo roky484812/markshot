@@ -5,9 +5,9 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 with GTK4 and libadwaita.
 
 > **Status:** early development: the launcher (Super+Shift+S, optionally Print),
-> region, full-screen and current-screen capture, markers on the selection (pen,
-> arrow, shapes, text, numbers, blur), Quick Copy, delay and include-pointer work
-> (phase 6 of 11). Window capture, the editor and recording are next.
+> region, full-screen, current-screen and window capture, markers on the
+> selection (pen, arrow, shapes, text, numbers, blur), Quick Copy, delay and
+> include-pointer work (phase 7 of 11). The editor and recording are next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
@@ -28,18 +28,41 @@ Custom Shortcuts):
 
 | Shortcut | Action |
 |---|---|
-| Super+Shift+S | Open the launcher (region or screen, pointer, delay, Capture / Copy) |
+| Super+Shift+S | Open the launcher (region, screen or window, pointer, delay, Capture / Copy) |
 | Super+Shift+Print | Select a region |
 | Ctrl+Print | Select a region and copy it (nothing saved) |
 | Ctrl+Shift+Print | Copy the current screen (nothing saved) |
 
 On GNOME, **Preferences → Shortcuts → Use the Print Key** makes Print open the
-launcher and Shift+Print capture all screens instead of GNOME's screenshot UI.
+launcher, Shift+Print capture all screens and Alt+Print the active window
+instead of GNOME's screenshot UI.
 GNOME's keys are restored when you switch it off.
 
+An optional **Capture the Active Window** shortcut can be set in Preferences.
+
 The same actions are available from the command line: `markshot --launcher`,
-`--region`, `--screen`, `--monitor`, `--copy-region`, `--copy-screen`, with
-`--delay N`. See `markshot --help`.
+`--region`, `--screen`, `--monitor`, `--window` (under the pointer),
+`--active-window`, `--copy-region`, `--copy-screen`, with `--delay N`. See
+`markshot --help`.
+
+## Window capture
+
+Wayland doesn't let apps see where windows are, so how MarkShot finds them
+depends on the session:
+
+- **GNOME on Wayland:** the package installs a small, optional GNOME Shell
+  extension, *MarkShot Helper*. Turn it on in **Preferences → Capture →
+  Window Detection** (right after installing, log out and back in once so
+  GNOME finds it). It only tells MarkShot where windows and the pointer are,
+  and answers nobody else. Then the launcher's **Window** mode (Alt+W)
+  highlights the window under the pointer and a click picks it.
+- **X11 sessions:** windows are found directly; nothing to turn on.
+- **Elsewhere** (or with the helper off): window capture opens the desktop's
+  own screenshot tool to pick a window (on GNOME, choose **Window** in it).
+
+A window is cut out of a screenshot of the screen, so whatever covers part of
+it is captured too, and its shadow is left out. Rounded corners show the
+desktop behind them.
 
 ## Build from source
 
