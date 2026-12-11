@@ -15,6 +15,8 @@ pub enum LaunchMode {
     Region,
     /// One whole monitor, picked with a click.
     Screen,
+    /// One window, picked with a click.
+    Window,
 }
 
 impl LaunchMode {
@@ -23,12 +25,14 @@ impl LaunchMode {
         match self {
             LaunchMode::Region => "region",
             LaunchMode::Screen => "screen",
+            LaunchMode::Window => "window",
         }
     }
 
     pub fn from_id(id: &str) -> Self {
         match id {
             "screen" => LaunchMode::Screen,
+            "window" => LaunchMode::Window,
             _ => LaunchMode::Region,
         }
     }
@@ -49,6 +53,7 @@ pub struct LauncherBar {
     pub root: gtk::Box,
     region: gtk::ToggleButton,
     screen: gtk::ToggleButton,
+    window: gtk::ToggleButton,
     pointer: gtk::ToggleButton,
     delay: gtk::DropDown,
     delays: Vec<u32>,
@@ -59,8 +64,13 @@ pub struct LauncherBar {
 
 impl LauncherBar {
     /// Build the panel. `delay` is the current delay (it is added to the menu
-    /// if Preferences set a value the menu doesn't offer).
-    pub fn new(delay: u32, on_event: impl Fn(LauncherEvent) + 'static) -> Self {
+    /// if Preferences set a value the menu doesn't offer). Without
+    /// `windows_known`, Window hands over to the desktop's own picker.
+    pub fn new(
+        delay: u32,
+        windows_known: bool,
+        on_event: impl Fn(LauncherEvent) + 'static,
+    ) -> Self {
         let on_event = Rc::new(on_event);
         let syncing = Rc::new(Cell::new(false));
         let emit = {
@@ -107,6 +117,17 @@ impl LauncherBar {
             LaunchMode::Screen,
         );
         screen.set_group(Some(&region));
+        let window = mode_button(
+            "focus-windows-symbolic",
+            "Window",
+            if windows_known {
+                "Click a window to capture it (Alt+W)"
+            } else {
+                "Pick a window with the desktop's screenshot tool (Alt+W)"
+            },
+            LaunchMode::Window,
+        );
+        window.set_group(Some(&region));
 
         let pointer = gtk::ToggleButton::builder()
             .child(
@@ -168,6 +189,7 @@ impl LauncherBar {
             .build();
         options.append(&region);
         options.append(&screen);
+        options.append(&window);
         options.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         options.append(&pointer);
         options.append(&delay_menu);
@@ -229,6 +251,7 @@ impl LauncherBar {
             root,
             region,
             screen,
+            window,
             pointer,
             delay: delay_menu,
             delays,
@@ -243,6 +266,7 @@ impl LauncherBar {
         match mode {
             LaunchMode::Region => self.region.set_active(true),
             LaunchMode::Screen => self.screen.set_active(true),
+            LaunchMode::Window => self.window.set_active(true),
         }
         self.pointer.set_active(pointer);
         if let Some(index) = self.delays.iter().position(|&d| d == delay) {
@@ -270,7 +294,7 @@ mod tests {
 
     #[test]
     fn mode_ids_round_trip() {
-        for mode in [LaunchMode::Region, LaunchMode::Screen] {
+        for mode in [LaunchMode::Region, LaunchMode::Screen, LaunchMode::Window] {
             assert_eq!(LaunchMode::from_id(mode.id()), mode);
         }
         assert_eq!(LaunchMode::from_id("anything else"), LaunchMode::Region);

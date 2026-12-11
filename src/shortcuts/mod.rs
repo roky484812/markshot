@@ -102,12 +102,16 @@ pub enum Backend {
 }
 
 pub fn backend() -> Backend {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    if is_gnome_family(&desktop) && gnome::available() {
+    if is_gnome() && gnome::available() {
         Backend::Gnome
     } else {
         Backend::Portal
     }
+}
+
+/// Whether this is GNOME or a desktop built on it (Ubuntu, Pop!_OS, …).
+pub fn is_gnome() -> bool {
+    is_gnome_family(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
 }
 
 /// GNOME and the desktops built on it use GNOME Settings Daemon's media keys.

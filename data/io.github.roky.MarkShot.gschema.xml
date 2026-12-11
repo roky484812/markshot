@@ -82,6 +82,7 @@
       <choices>
         <choice value="region"/>
         <choice value="screen"/>
+        <choice value="window"/>
       </choices>
       <default>'region'</default>
       <summary>Launcher mode</summary>

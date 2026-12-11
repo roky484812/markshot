@@ -35,6 +35,19 @@ impl Rect {
     pub const fn is_empty(&self) -> bool {
         self.width <= 0 || self.height <= 0
     }
+
+    /// The part of `self` inside `other` (empty if they don't overlap).
+    pub fn intersect(&self, other: &Rect) -> Rect {
+        let x0 = self.x.max(other.x);
+        let y0 = self.y.max(other.y);
+        let x1 = self.right().min(other.right());
+        let y1 = self.bottom().min(other.bottom());
+        Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
+    }
+
+    pub const fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
 }
 
 /// The smallest rectangle containing all `rects`.
@@ -107,6 +120,17 @@ pub fn output_geometry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn intersects_rectangles() {
+        let a = Rect::new(0, 0, 100, 100);
+        assert_eq!(
+            a.intersect(&Rect::new(50, -10, 100, 30)),
+            Rect::new(50, 0, 50, 20)
+        );
+        assert!(a.intersect(&Rect::new(200, 0, 10, 10)).is_empty());
+        assert!(a.contains(0, 99) && !a.contains(100, 0));
+    }
 
     /// The dev machine: HDMI 1920×1080 at 100 % right of a laptop panel at
     /// 125 % (1536×864 logical) that sits 523 px lower. GNOME's screenshot is

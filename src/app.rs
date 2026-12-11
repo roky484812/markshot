@@ -121,16 +121,7 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
                     eprintln!("markshot: unknown capture mode '{mode}'");
                     return;
                 };
-                if capture::is_supported(mode) {
-                    capture::start(app, service.settings(), mode, copy_only, delay);
-                } else {
-                    let what = if copy_only {
-                        format!("Quick Copy: {}", mode.label())
-                    } else {
-                        mode.label().to_owned()
-                    };
-                    not_available_yet(app, &what);
-                }
+                capture::start(app, service.settings(), mode, copy_only, delay);
             })
             .build()
     };
