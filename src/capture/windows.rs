@@ -15,6 +15,7 @@ use gtk::{gdk, gio, glib};
 
 use super::geometry::Rect;
 
+pub const HELPER_UUID: &str = "markshot-helper@roky.github.io";
 const HELPER_BUS: &str = "io.github.roky.MarkShot.Helper";
 const HELPER_PATH: &str = "/io/github/roky/MarkShot/Helper";
 const HELPER_IFACE: &str = "io.github.roky.MarkShot.Helper";
@@ -118,6 +119,25 @@ pub async fn pointer() -> Option<(f64, f64)> {
     let reply = helper_call("GetPointer", "(ii)").await?;
     let (x, y) = reply.get::<(i32, i32)>()?;
     Some((f64::from(x), f64::from(y)))
+}
+
+/// The helper's interface version, if it is running (anyone may read it).
+pub async fn helper_version() -> Option<u32> {
+    let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;
+    let reply = connection
+        .call_future(
+            Some(HELPER_BUS),
+            HELPER_PATH,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(HELPER_IFACE, "Version").to_variant()),
+            Some(glib::VariantTy::new("(v)").ok()?),
+            gio::DBusCallFlags::NO_AUTO_START,
+            TIMEOUT.as_millis() as i32,
+        )
+        .await
+        .ok()?;
+    reply.child_value(0).as_variant()?.get::<u32>()
 }
 
 async fn helper_call(method: &str, reply: &str) -> Option<glib::Variant> {
