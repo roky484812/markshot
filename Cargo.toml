@@ -61,4 +61,7 @@ assets = [
     ["data/icons/hicolor/scalable/apps/io.github.roky.MarkShot.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["data/icons/hicolor/symbolic/apps/io.github.roky.MarkShot-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
     ["README.md", "usr/share/doc/markshot/", "644"],
+    # Optional GNOME Shell helper for window capture (off until switched on in Preferences).
+    ["helper-extension/markshot-helper@roky.github.io/metadata.json", "usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/", "644"],
+    ["helper-extension/markshot-helper@roky.github.io/extension.js", "usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/", "644"],
 ]
