@@ -1,0 +1,7 @@
+{
+    "uuid": "markshot-helper@roky.github.io",
+    "name": "MarkShot Helper",
+    "description": "Lets MarkShot find windows for window screenshots. It has no user interface and captures nothing; it only tells MarkShot where windows are and where the pointer is.",
+    "shell-version": ["45", "46", "47", "48", "49", "50"],
+    "url": "https://github.com/roky484812/markshot"
+}
