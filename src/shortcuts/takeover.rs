@@ -1,10 +1,11 @@
-//! The Print key takeover (GNOME): Print opens MarkShot's launcher and
-//! Shift+Print captures all screens, instead of GNOME's screenshot UI.
+//! The Print key takeover (GNOME): Print opens MarkShot's launcher,
+//! Shift+Print captures all screens and Alt+Print the active window, instead
+//! of GNOME's screenshot UI.
 //!
 //! GNOME Shell's own keys are saved in `gnome-keys-backup`, cleared while the
 //! takeover is on, and put back when it is switched off (or on
-//! `--reset-shortcuts`). Alt+Print (window screenshot) stays GNOME's until
-//! MarkShot can capture windows.
+//! `--reset-shortcuts`). Keys added in later versions (Alt+Print) are
+//! saved the first time the takeover runs with them.
 
 use std::collections::HashMap;
 
@@ -14,8 +15,8 @@ use gtk::prelude::*;
 use crate::settings::GNOME_KEYS_BACKUP;
 
 const SHELL_KEYS: &str = "org.gnome.shell.keybindings";
-/// GNOME Shell keys that use Print and Shift+Print.
-const KEYS: [&str; 2] = ["show-screenshot-ui", "screenshot"];
+/// GNOME Shell keys that use Print, Shift+Print and Alt+Print.
+const KEYS: [&str; 3] = ["show-screenshot-ui", "screenshot", "screenshot-window"];
 
 pub fn available() -> bool {
     gio::SettingsSchemaSource::default()
