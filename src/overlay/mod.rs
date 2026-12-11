@@ -88,6 +88,9 @@ pub struct Delayed {
 pub enum Outcome {
     Done(Selected),
     Delayed(Delayed),
+    /// The launcher's Window mode, where windows can't be found: let the
+    /// desktop's own screenshot tool pick one.
+    PickWindow,
 }
 
 /// How to open the overlay.
@@ -99,6 +102,9 @@ pub struct Options {
     /// The pointer image for "Include pointer". The launcher always passes it
     /// (the option can be switched on in the panel).
     pub cursor: Option<Cursor>,
+    /// Window frames (global logical, topmost first) for the launcher's
+    /// Window mode; `None` when this session can't tell.
+    pub windows: Option<Vec<Rect>>,
 }
 
 thread_local! {
@@ -137,11 +143,14 @@ struct Launcher {
     /// The screen whose overlay holds the panel: where the pointer first
     /// appeared (the first screen until then).
     screen: Cell<Option<usize>>,
-    /// The region selection, kept while in Screen mode.
+    /// The region selection, kept while in Screen or Window mode.
     region: Option<RectF>,
-    /// A screen was clicked in Screen mode (else it follows the pointer's
-    /// first position).
-    screen_picked: bool,
+    /// A screen or window was clicked (until then Screen mode follows the
+    /// pointer's first position, Window mode the window under the pointer).
+    picked: bool,
+    /// Window frames for Window mode (clipped to the desktop, topmost
+    /// first); `None` when this session can't tell.
+    windows: Option<Vec<RectF>>,
 }
 
 /// Text being typed for a Text marker.
@@ -232,11 +241,16 @@ impl State {
         self.selection.drag_kind().is_some() || self.draft.is_some()
     }
 
-    /// Region, unless the launcher is in Screen mode.
+    /// Region, unless the launcher is in Screen or Window mode.
     fn mode(&self) -> LaunchMode {
         self.launcher
             .as_ref()
             .map_or(LaunchMode::Region, |l| l.mode)
+    }
+
+    /// Whether a click picks a whole screen or window (no dragging).
+    fn picks(&self) -> bool {
+        self.mode() != LaunchMode::Region
     }
 
     /// Launcher delay; 0 outside the launcher (delays happen before the grab).
@@ -278,8 +292,8 @@ impl State {
     /// Cursor for the pointer at (`x`, `y`) when nothing is being dragged.
     fn cursor_at(&self, x: f64, y: f64) -> &'static str {
         let mut hit = self.selection.hit(x, y, HIT_RADIUS);
-        if self.mode() == LaunchMode::Screen && matches!(hit, Hit::Handle(_)) {
-            // A whole screen isn't resized.
+        if self.picks() && matches!(hit, Hit::Handle(_)) {
+            // A whole screen or window isn't resized.
             let inside = self.selection.rect().is_some_and(|r| r.contains(x, y));
             hit = if inside { Hit::Inside } else { Hit::Outside };
         }
@@ -288,7 +302,7 @@ impl State {
             (true, Hit::Outside) => "default",
             (true, Hit::Inside) if self.tool == Tool::Text => "text",
             (true, Hit::Inside) => "crosshair",
-            (false, _) if self.mode() == LaunchMode::Screen => "pointer",
+            (false, _) if self.picks() => "pointer",
             (false, hit) => hit.cursor(),
         }
     }
@@ -306,6 +320,7 @@ pub async fn select_region(
         copy_mode,
         launcher,
         cursor,
+        windows,
     } = options;
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
@@ -329,17 +344,31 @@ pub async fn select_region(
         let launcher = launcher.then(|| {
             let weak = weak.clone();
             let delay = settings::capture_delay(settings);
+            let windows: Option<Vec<RectF>> = windows.map(|windows| {
+                windows
+                    .iter()
+                    .map(|w| w.intersect(&layout))
+                    .filter(|w| !w.is_empty())
+                    .map(RectF::from)
+                    .collect()
+            });
+            let mut mode = LaunchMode::from_id(settings.string(LAUNCHER_MODE).as_str());
+            if mode == LaunchMode::Window && windows.is_none() {
+                // Window mode would hand over to the desktop's picker straight away.
+                mode = LaunchMode::Region;
+            }
             Launcher {
-                bar: LauncherBar::new(delay, move |event| {
+                bar: LauncherBar::new(delay, windows.is_some(), move |event| {
                     if let Some(shared) = weak.upgrade() {
                         on_launcher(&shared, event);
                     }
                 }),
-                mode: LaunchMode::from_id(settings.string(LAUNCHER_MODE).as_str()),
+                mode,
                 delay,
                 screen: Cell::new(None),
                 region: None,
-                screen_picked: false,
+                picked: false,
+                windows,
             }
         });
         let desktop = Arc::new(desktop);
@@ -381,11 +410,13 @@ pub async fn select_region(
     let windows: Vec<gtk::Window> = screens.iter().map(|s| s.window.clone()).collect();
     shared.borrow_mut().screens = screens;
 
-    if shared.borrow().mode() == LaunchMode::Screen {
+    let mode = shared.borrow().mode();
+    match mode {
         // Until the pointer shows which screen it is on.
-        select_screen(&mut shared.borrow_mut(), 0);
-    } else {
-        restore_last_region(&shared);
+        LaunchMode::Screen => select_screen(&mut shared.borrow_mut(), 0),
+        // Nothing until the pointer is over a window.
+        LaunchMode::Window => {}
+        LaunchMode::Region => restore_last_region(&shared),
     }
     refresh(&shared);
     for window in windows {
@@ -534,13 +565,11 @@ fn add_pointer_controllers(
                 }
                 note_pointer(&mut st, gx, gy);
                 let hit = st.selection.hit(gx, gy, HIT_RADIUS);
-                if st.mode() == LaunchMode::Screen && !(st.drawing() && hit == Hit::Inside) {
-                    // Screen mode: a click picks the screen.
-                    if let Some(i) = st.screen_at(gx, gy) {
-                        select_screen(&mut st, i);
-                        if let Some(launcher) = st.launcher.as_mut() {
-                            launcher.screen_picked = true;
-                        }
+                if st.picks() && !(st.drawing() && hit == Hit::Inside) {
+                    // Screen and Window mode: a click picks a screen or window.
+                    let picked = pick_at(&mut st, gx, gy);
+                    if let Some(launcher) = st.launcher.as_mut() {
+                        launcher.picked = picked;
                     }
                     None
                 } else if st.drawing() && hit == Hit::Outside {
@@ -620,14 +649,14 @@ fn add_pointer_controllers(
         click.connect_pressed(move |gesture, n_press, x, y| {
             let Some(shared) = weak.upgrade() else { return };
             let (gx, gy) = global(x, y);
-            let (inside, has_selection, tool, copy_mode, screen_mode) = {
+            let (inside, has_selection, tool, copy_mode, picks) = {
                 let st = shared.borrow();
                 (
                     st.selection.rect().is_some_and(|r| r.contains(gx, gy)),
                     st.selection.rect().is_some(),
                     st.tool,
                     st.copy_mode,
-                    st.mode() == LaunchMode::Screen,
+                    st.picks(),
                 )
             };
             match gesture.current_button() {
@@ -635,7 +664,7 @@ fn add_pointer_controllers(
                     accept(&shared, default_action(copy_mode));
                 }
                 gdk::BUTTON_SECONDARY if tool.draws() => set_tool(&shared, Tool::Select),
-                gdk::BUTTON_SECONDARY if has_selection && screen_mode => finish(&shared, None),
+                gdk::BUTTON_SECONDARY if has_selection && picks => finish(&shared, None),
                 gdk::BUTTON_SECONDARY if has_selection => {
                     shared.borrow_mut().selection.set(None);
                     refresh(&shared);
@@ -652,15 +681,23 @@ fn add_pointer_controllers(
         let weak = weak.clone();
         move |controller: &gtk::EventControllerMotion, x: f64, y: f64| {
             let Some(shared) = weak.upgrade() else { return };
-            let cursor = {
+            let (cursor, moved) = {
                 let mut st = shared.borrow_mut();
                 let (gx, gy) = global(x, y);
+                let before = st.selection.rect();
                 note_pointer(&mut st, gx, gy);
                 // Keep the cursor of the drag in progress.
-                (!st.dragging()).then(|| st.cursor_at(gx, gy))
+                (
+                    (!st.dragging()).then(|| st.cursor_at(gx, gy)),
+                    st.selection.rect() != before,
+                )
             };
             if let (Some(cursor), Some(widget)) = (cursor, controller.widget()) {
                 widget.set_cursor_from_name(Some(cursor));
+            }
+            if moved {
+                // Window mode: the window under the pointer is selected.
+                refresh(&shared);
             }
             // The magnifier follows the pointer (and the cursor may just have
             // been drawn into the frozen screen).
@@ -678,24 +715,52 @@ fn add_pointer_controllers(
 
 /// Record the pointer position. The first one is where the pointer was when
 /// the screen was frozen: it places the "Include pointer" cursor, the launcher
-/// panel and, in Screen mode, the selected screen.
+/// panel and, in Screen mode, the selected screen. Until a click, Window mode
+/// selects the window under the pointer.
 fn note_pointer(st: &mut State, x: f64, y: f64) {
     st.pointer = Some((x, y));
-    if st.frozen_pointer.is_some() {
-        return;
+    let first = st.frozen_pointer.is_none();
+    if first {
+        st.frozen_pointer = Some((x, y));
+        update_desktop(st);
+        if let Some(launcher) = &st.launcher {
+            launcher.screen.set(st.screen_at(x, y).or(Some(0)));
+        }
     }
-    st.frozen_pointer = Some((x, y));
-    update_desktop(st);
-    let screen = st.screen_at(x, y);
-    let follow = st
-        .launcher
-        .as_ref()
-        .is_some_and(|l| l.mode == LaunchMode::Screen && !l.screen_picked);
-    if let Some(launcher) = &st.launcher {
-        launcher.screen.set(screen.or(Some(0)));
+    let follow = st.launcher.as_ref().is_some_and(|l| {
+        !l.picked
+            && match l.mode {
+                LaunchMode::Screen => first,
+                LaunchMode::Window => st.draft.is_none(),
+                LaunchMode::Region => false,
+            }
+    });
+    if follow {
+        pick_at(st, x, y);
     }
-    if follow && let Some(i) = screen {
-        select_screen(st, i);
+}
+
+/// Screen or Window mode: select the screen or the topmost window at
+/// (`x`, `y`). Returns whether there was one.
+fn pick_at(st: &mut State, x: f64, y: f64) -> bool {
+    match st.mode() {
+        LaunchMode::Screen => match st.screen_at(x, y) {
+            Some(i) => {
+                select_screen(st, i);
+                true
+            }
+            None => false,
+        },
+        LaunchMode::Window => {
+            let window = st
+                .launcher
+                .as_ref()
+                .and_then(|l| l.windows.as_ref())
+                .and_then(|windows| windows.iter().find(|w| w.contains(x, y)).copied());
+            st.selection.set(window);
+            window.is_some()
+        }
+        LaunchMode::Region => false,
     }
 }
 
@@ -789,8 +854,8 @@ fn on_launcher(shared: &Shared, event: LauncherEvent) {
     }
 }
 
-/// Switch the launcher between a region and a whole screen. The region is
-/// kept, so switching back restores it.
+/// Switch the launcher between a region, a whole screen and a window. The
+/// region is kept, so switching back restores it.
 fn set_mode(shared: &Shared, mode: LaunchMode) {
     commit_text(shared);
     {
@@ -803,26 +868,37 @@ fn set_mode(shared: &Shared, mode: LaunchMode) {
             refresh(shared);
             return;
         }
-        let saved = launcher.region;
-        let current = st.selection.rect();
-        let pointer_known = st.pointer.is_some();
-        match mode {
-            LaunchMode::Screen => {
-                let index = st
-                    .pointer
-                    .and_then(|(x, y)| st.screen_at(x, y))
-                    .unwrap_or(0);
-                select_screen(&mut st, index);
-            }
-            LaunchMode::Region => st.selection.set(saved),
+        if mode == LaunchMode::Window && launcher.windows.is_none() {
+            // MarkShot can't see windows here: the desktop's tool picks one.
+            drop(st);
+            finish(shared, Some(Outcome::PickWindow));
+            return;
         }
+        let saved = launcher.region;
+        let leaving_region = launcher.mode == LaunchMode::Region;
+        let current = st.selection.rect();
+        let pointer = st.pointer;
         if let Some(launcher) = st.launcher.as_mut() {
-            if mode == LaunchMode::Screen {
+            if leaving_region {
                 launcher.region = current;
             }
             launcher.mode = mode;
-            // Without a pointer position yet, Screen mode follows it once known.
-            launcher.screen_picked = pointer_known;
+            // Without a pointer position yet, Screen mode follows it once
+            // known; Window mode follows the pointer until a click.
+            launcher.picked = mode == LaunchMode::Screen && pointer.is_some();
+        }
+        match mode {
+            LaunchMode::Screen => {
+                let index = pointer.and_then(|(x, y)| st.screen_at(x, y)).unwrap_or(0);
+                select_screen(&mut st, index);
+            }
+            LaunchMode::Window => match pointer {
+                Some((x, y)) => {
+                    pick_at(&mut st, x, y);
+                }
+                None => st.selection.set(None),
+            },
+            LaunchMode::Region => st.selection.set(saved),
         }
         let _ = st.settings.set_string(LAUNCHER_MODE, mode.id());
     }
@@ -939,12 +1015,13 @@ fn handle_key(
     let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
     let step = if ctrl { 10.0 } else { 1.0 };
 
-    // Launcher options: Alt+R / Alt+S pick the mode, Alt+P the pointer.
+    // Launcher options: Alt+R / Alt+S / Alt+W pick the mode, Alt+P the pointer.
     // (Plain letters choose marker tools.)
     if alt && !ctrl && shared.borrow().launcher.is_some() {
         let event = match keyval.to_lower() {
             gdk::Key::r => Some(LauncherEvent::Mode(LaunchMode::Region)),
             gdk::Key::s => Some(LauncherEvent::Mode(LaunchMode::Screen)),
+            gdk::Key::w => Some(LauncherEvent::Mode(LaunchMode::Window)),
             gdk::Key::p => Some(LauncherEvent::Pointer(!shared.borrow().include_pointer)),
             _ => None,
         };
@@ -1130,7 +1207,7 @@ fn refresh(shared: &Shared) {
         }
 
         match (selection, &size_text) {
-            (Some(r), Some(text)) if label_screen == Some(i) && st.mode() == LaunchMode::Region => {
+            (Some(r), Some(text)) if label_screen == Some(i) && !st.picks() => {
                 screen.size_label.set_text(text);
                 screen.size_label.set_visible(true);
                 let (width, height) = natural_size(screen.size_label.upcast_ref());
@@ -1175,7 +1252,8 @@ fn accept(shared: &Shared, action: Action) {
         st.draft = None;
 
         let rect = r.to_rect();
-        if st.settings.boolean(REMEMBER_LAST_REGION)
+        if st.mode() == LaunchMode::Region
+            && st.settings.boolean(REMEMBER_LAST_REGION)
             && let Err(err) = st.settings.set_value(
                 LAST_REGION,
                 &(rect.x, rect.y, rect.width, rect.height).to_variant(),
@@ -1345,9 +1423,9 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             shade(x1, y0, w, y1);
 
             // Border just outside the selection, so it never covers content.
-            // A whole screen has no outside: draw it inside, so it shows (the
-            // border is drawn inward from the rectangle).
-            let outline = if st.mode() == LaunchMode::Screen {
+            // A whole screen (or a maximised window) has no outside: draw it
+            // inside, so it shows (the border is drawn inward from the rectangle).
+            let outline = if st.picks() {
                 graphene::Rect::new(x0, y0, x1 - x0, y1 - y0)
             } else {
                 graphene::Rect::new(x0 - 2.0, y0 - 2.0, x1 - x0 + 4.0, y1 - y0 + 4.0)
