@@ -3,6 +3,7 @@
 pub mod geometry;
 pub mod pointer;
 mod portal;
+pub mod windows;
 #[cfg(feature = "x11")]
 mod x11;
 
@@ -54,14 +55,6 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `mode` is implemented yet (window capture arrives in phase 7).
-pub fn is_supported(mode: CaptureMode) -> bool {
-    matches!(
-        mode,
-        CaptureMode::Region | CaptureMode::Screen | CaptureMode::Monitor
-    )
-}
-
 /// Start a capture. Ignored if one is already running.
 pub fn start(
     app: &adw::Application,
@@ -75,8 +68,9 @@ pub fn start(
     });
 }
 
-/// Open the launcher: freeze the screen and let the user pick a region or a
-/// screen, the pointer and the delay. Ignored if a capture is running.
+/// Open the launcher: freeze the screen and let the user pick a region, a
+/// screen or a window, the pointer and the delay. Ignored if a capture is
+/// running.
 pub fn launch(app: &adw::Application, settings: &gio::Settings) {
     spawn(app, settings, |app, settings| async move {
         run_launcher(&app, &settings).await
@@ -112,10 +106,14 @@ async fn run_launcher(
     settings: &gio::Settings,
 ) -> Result<(), CaptureError> {
     let desktop = grab_desktop().await?;
+    let windows = windows::list()
+        .await
+        .map(|windows| windows.into_iter().map(|w| w.rect).collect());
     let options = overlay::Options {
         copy_mode: false,
         launcher: true,
         cursor: Some(pointer::Cursor::load()),
+        windows,
     };
     match overlay::select_region(app, settings, desktop, options).await {
         None => Ok(()),
@@ -144,7 +142,92 @@ async fn finish_selection(
             .await
         }
         overlay::Outcome::Delayed(delayed) => capture_later(app, settings, delayed).await,
+        overlay::Outcome::PickWindow => desktop_picks_window(app, settings, false).await,
     }
+}
+
+/// Window capture where MarkShot can't find windows (Wayland without the
+/// GNOME helper): the desktop's own screenshot tool lets the user pick one.
+async fn desktop_picks_window(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    copy_only: bool,
+) -> Result<(), CaptureError> {
+    let png = match portal::screenshot_interactive().await {
+        Ok(png) => png,
+        // Closing the desktop's tool is a cancel, not a failure.
+        Err(CaptureError::Denied) => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    let image = decode_png(png).await?;
+    let toast = Toast::show(app);
+    deliver(app, settings, toast, image, copy_only, false).await
+}
+
+/// Capture the window under the pointer (`Window`) or the focused one
+/// (`ActiveWindow`) by cropping a screenshot to its frame. Falls back to the
+/// desktop's picker where windows can't be found.
+async fn capture_window(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    mode: CaptureMode,
+    copy_only: bool,
+) -> Result<(), CaptureError> {
+    // Ask before grabbing; nothing of ours is on screen yet either way.
+    let Some(list) = windows::list().await else {
+        return desktop_picks_window(app, settings, copy_only).await;
+    };
+    let pointer_at = match mode {
+        CaptureMode::Window => windows::pointer().await,
+        _ => None,
+    };
+    let window = match (mode, pointer_at) {
+        (CaptureMode::Window, Some((x, y))) => windows::at(&list, x, y),
+        _ => windows::active(&list),
+    };
+    let Some(frame) = window.map(|w| w.rect) else {
+        eprintln!("markshot: no window to capture; letting the desktop pick one");
+        return desktop_picks_window(app, settings, copy_only).await;
+    };
+
+    let mut desktop = grab_desktop().await?;
+    let Some(layout) = desktop_layout() else {
+        return Err(CaptureError::Portal("no monitors".to_owned()));
+    };
+    let frame = frame.intersect(&layout);
+    if frame.is_empty() {
+        return desktop_picks_window(app, settings, copy_only).await;
+    }
+    let toast = Toast::show(app);
+    if settings.boolean(INCLUDE_POINTER) {
+        let cursor = pointer::Cursor::load();
+        // The helper or X11 tell exactly; else wait for the toast to see it.
+        let at = match pointer_at {
+            Some(at) => Some(at),
+            None => windows::pointer().await.or(toast.pointer().await),
+        };
+        match at {
+            Some(at) => pointer::composite(&mut desktop, layout, at, &cursor),
+            None => eprintln!("markshot: pointer position unknown; capturing without it"),
+        }
+    }
+    let scale = native_scale(frame);
+    let image = crop_logical(&desktop, layout, frame, scale).unwrap_or(desktop);
+    deliver(app, settings, toast, image, copy_only, false).await
+}
+
+/// The scale of the monitor `rect` lies on, if it lies on one.
+fn native_scale(rect: Rect) -> Option<f64> {
+    let display = gdk::Display::default()?;
+    display
+        .monitors()
+        .iter::<gdk::Monitor>()
+        .filter_map(Result::ok)
+        .find(|m| {
+            let area = logical_rect(m);
+            area.intersect(&rect) == rect
+        })
+        .map(|m| m.scale())
 }
 
 /// A delayed launcher capture: count down, grab the screen again and crop
@@ -182,6 +265,9 @@ async fn run(
     if !overlay::countdown::run(app, delay).await {
         return Ok(()); // cancelled during the countdown
     }
+    if matches!(mode, CaptureMode::Window | CaptureMode::ActiveWindow) {
+        return capture_window(app, settings, mode, copy_only).await;
+    }
 
     // Grab first, then show any UI, so our windows never appear in the shot.
     let mut desktop = grab_desktop().await?;
@@ -195,6 +281,7 @@ async fn run(
                 copy_mode: copy_only,
                 launcher: false,
                 cursor,
+                windows: None,
             };
             match overlay::select_region(app, settings, desktop, options).await {
                 None => Ok(()), // cancelled
@@ -321,6 +408,10 @@ async fn grab_desktop() -> Result<RgbaImage, CaptureError> {
     }
 
     let png = portal::screenshot().await?;
+    decode_png(png).await
+}
+
+async fn decode_png(png: Vec<u8>) -> Result<RgbaImage, CaptureError> {
     gio::spawn_blocking(move || {
         image::load_from_memory_with_format(&png, image::ImageFormat::Png)
             .map(|img| img.to_rgba8())

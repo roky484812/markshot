@@ -39,15 +39,31 @@ async fn ensure_registered() {
 
 /// Take a non-interactive screenshot of the whole desktop and return the PNG bytes.
 pub async fn screenshot() -> Result<Vec<u8>, CaptureError> {
+    take(false).await
+}
+
+/// Let the desktop's own screenshot UI pick what to capture (e.g. a window,
+/// where MarkShot can't find windows itself). Returns the PNG bytes.
+pub async fn screenshot_interactive() -> Result<Vec<u8>, CaptureError> {
+    take(true).await
+}
+
+async fn take(interactive: bool) -> Result<Vec<u8>, CaptureError> {
     ensure_registered().await;
 
     let request = Screenshot::request()
-        .interactive(false)
+        .interactive(interactive)
         .modal(false)
         .send()
         .await
         .map_err(map_error)?;
-    let shot = request.response().map_err(map_error)?;
+    let shot = request.response().map_err(|err| match err {
+        // GNOME's screenshot UI answers "other" when it is closed.
+        ashpd::Error::Response(ashpd::desktop::ResponseError::Other) if interactive => {
+            CaptureError::Denied
+        }
+        err => map_error(err),
+    })?;
 
     let file = gio::File::for_uri(&shot.uri().to_string());
     let (bytes, _etag) = file

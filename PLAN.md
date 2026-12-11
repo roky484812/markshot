@@ -145,7 +145,7 @@ main binary:
 ### 2.4 Window capture
 On Wayland, apps can't list windows or their positions. Options, in order:
 1. **GNOME (optional):** the `.deb` also installs a ~100-line helper,
-   `markshot-helper@roky`, to `/usr/share/gnome-shell/extensions/`. GNOME
+   `markshot-helper@roky.github.io`, to `/usr/share/gnome-shell/extensions/`. GNOME
    extensions must be written in JavaScript, so this is the only non-Rust
    code. The helper doesn't capture anything; it only answers D-Bus calls
    `GetWindows()` (window rectangles in stacking order) and
@@ -244,12 +244,13 @@ markshot/                                    ← git repo root
 │   ├── io.github.roky.MarkShot.service      ← D-Bus activation
 │   └── icons/hicolor/{scalable,symbolic}/apps/…svg
 ├── helper-extension/                        ← OPTIONAL GNOME window-geometry helper (JS)
-│   └── markshot-helper@roky/ (metadata.json, extension.js)
+│   └── markshot-helper@roky.github.io/ (metadata.json, extension.js)
 ├── packaging/
 │   ├── debian/ (copyright, changelog)       ← DEP-5 copyright + Debian changelog; dpkg triggers do schemas/icons
 │   ├── Containerfile                        ← ubuntu:24.04 build image (oldest supported)
 │   └── build-deb.sh                         ← cargo deb inside container → dist/*.deb
 ├── po/                                      ← translations (phase 11)
+├── tools/headless/                          ← private headless GNOME Shell test harness
 └── tests/
     └── cli.rs                               ← integration tests (CLI parsing, filename)
 ```
@@ -267,7 +268,7 @@ Installed layout (inside the `.deb`):
 /usr/share/dbus-1/services/io.github.roky.MarkShot.service
 /usr/share/metainfo/io.github.roky.MarkShot.metainfo.xml
 /usr/share/icons/hicolor/…/io.github.roky.MarkShot*.svg
-/usr/share/gnome-shell/extensions/markshot-helper@roky/   (optional helper)
+/usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/   (optional helper)
 /usr/share/doc/markshot/copyright, changelog.gz
 ```
 
@@ -298,7 +299,7 @@ assets = [
   ["data/io.github.roky.MarkShot.metainfo.xml", "usr/share/metainfo/", "644"],
   ["data/io.github.roky.MarkShot.service", "usr/share/dbus-1/services/", "644"],
   ["data/icons/hicolor/**/*", "usr/share/icons/hicolor/", "644"],
-  ["helper-extension/markshot-helper@roky/*", "usr/share/gnome-shell/extensions/markshot-helper@roky/", "644"],
+  ["helper-extension/markshot-helper@roky.github.io/*", "usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/", "644"],
 ]
 ```
 
@@ -824,7 +825,7 @@ Commits (branch `phase-6-launcher-shortcuts`, tag `v0.6.0`):
 ### Phase 7: Window capture (+ optional GNOME helper)
 
 Tasks
-1. `helper-extension/markshot-helper@roky/extension.js` (JavaScript, the only
+1. `helper-extension/markshot-helper@roky.github.io/extension.js` (JavaScript, the only
    non-Rust code): exports `io.github.roky.MarkShot.Helper` on the session bus
    with `GetWindows()` → `a(sbiiii)` (title, focused, x, y, w, h, in stacking
    order) and `GetPointer()`. It contains no UI and no capture code.
@@ -842,10 +843,49 @@ Tasks
    window shortcut setting, and take over Alt+Print (`screenshot-window`)
    with the Print key takeover.
 
+Implementation notes (as built):
+- The helper's UUID is `markshot-helper@roky.github.io` (GNOME requires a
+  domain-like part after the `@`). It answers `GetWindows` and `GetPointer`
+  only for the current owner of MarkShot's bus name
+  (`io.github.roky.MarkShot`), since titles can be private; anyone may read
+  its `Version` property. Frame rectangles are used, so client-side shadows
+  are left out (task 6); no option for buffer rectangles was added.
+- The Preferences switch uses GNOME Shell's own D-Bus
+  (`org.gnome.Shell.Extensions`) through GIO, not zbus: GIO is already
+  linked and the rest of MarkShot uses it. The module is
+  `capture/windows.rs` (helper, X11 and the source choice together).
+- `--window` captures the window under the pointer (helper or X11 pointer
+  position) and `--active-window` the focused window, cropped from a
+  screenshot (so overlapping windows show, as the README says). Window
+  lists are fetched before any MarkShot window opens, so MarkShot's own
+  windows (Preferences) can be captured too.
+- Launcher Window mode (Alt+W) highlights the window under the pointer until
+  a click picks one; no handles, no size label (the marker toolbar sits
+  there). Without window positions, choosing Window closes the launcher and
+  opens the desktop's screenshot UI, which also handles `--window` and
+  `--active-window` there. GNOME answers "other" when that UI is closed; it
+  is treated as a cancel. The portal can't preselect GNOME's Window mode.
+- New optional `shortcut-active-window` (empty by default); the takeover adds
+  Alt+Print → `--active-window` and switches off `screenshot-window`. Keys
+  are backed up one by one, so an existing takeover picks up Alt+Print on
+  upgrade without losing the original backup.
+- The headless test harness moved to `tools/headless/` (see its README).
+- Tested in a private headless GNOME Shell 50: helper refuses other callers;
+  `--active-window` (500×300 front window) and `--window`; launcher Window
+  mode hover and click; helper off → GNOME's picker for `--active-window` and
+  for the launcher's Window button, Esc cancels quietly; the Preferences
+  switch turns the helper on; Alt+Print with takeover captures the focused
+  window (also MarkShot's Preferences), and switching takeover off restores
+  `screenshot-window`. Not tested: X11 window listing (no X server with a
+  window manager here; the frame maths is unit-tested) and HiDPI.
+
 Commits (branch `phase-7-window`, tag `v0.7.0`):
+- `test: add headless GNOME Shell test harness`
 - `feat(helper): add optional GNOME helper exposing window geometry`
-- `feat(capture): add window and active-window modes using helper or X11`
-- `feat(capture): fall back to interactive portal for window mode`
+- `feat(capture): add window capture via helper, X11 or the desktop's picker`
+- `feat(prefs): add window detection switch`
+- `feat(shortcuts): add active-window shortcut and Alt+Print takeover`
+- `docs: describe window capture and phase 7`
 
 ---
 

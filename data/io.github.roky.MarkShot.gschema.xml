@@ -82,6 +82,7 @@
       <choices>
         <choice value="region"/>
         <choice value="screen"/>
+        <choice value="window"/>
       </choices>
       <default>'region'</default>
       <summary>Launcher mode</summary>
@@ -117,10 +118,15 @@
       <summary>Copy screen shortcut</summary>
       <description>Copies the current screen without saving. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
     </key>
+    <key name="shortcut-active-window" type="s">
+      <default>''</default>
+      <summary>Active window shortcut</summary>
+      <description>Captures the focused window. Empty disables it. Uses GTK accelerator syntax, e.g. &lt;Super&gt;&lt;Shift&gt;s.</description>
+    </key>
     <key name="takeover-print-key" type="b">
       <default>false</default>
       <summary>Use the Print key</summary>
-      <description>On GNOME, Print opens the MarkShot launcher and Shift+Print captures all screens. GNOME's own screenshot keys are turned off and restored when this is switched off.</description>
+      <description>On GNOME, Print opens the MarkShot launcher, Shift+Print captures all screens and Alt+Print the active window. GNOME's own screenshot keys are turned off and restored when this is switched off.</description>
     </key>
     <key name="gnome-keys-backup" type="a{sas}">
       <default>{}</default>

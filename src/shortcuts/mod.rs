@@ -22,8 +22,8 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::settings::{
-    SHORTCUT_COPY_REGION, SHORTCUT_COPY_SCREEN, SHORTCUT_LAUNCHER, SHORTCUT_REGION,
-    SHORTCUT_SCREEN, SHORTCUTS_ENABLED, TAKEOVER_PRINT_KEY,
+    SHORTCUT_ACTIVE_WINDOW, SHORTCUT_COPY_REGION, SHORTCUT_COPY_SCREEN, SHORTCUT_LAUNCHER,
+    SHORTCUT_REGION, SHORTCUT_SCREEN, SHORTCUTS_ENABLED, TAKEOVER_PRINT_KEY,
 };
 
 /// A MarkShot action that can have a shortcut.
@@ -39,7 +39,7 @@ pub struct Action {
 }
 
 /// The configurable shortcuts, in the order Preferences shows them.
-pub const ACTIONS: [Action; 5] = [
+pub const ACTIONS: [Action; 6] = [
     Action {
         id: "launcher",
         key: SHORTCUT_LAUNCHER,
@@ -59,6 +59,12 @@ pub const ACTIONS: [Action; 5] = [
         args: &["--screen"],
     },
     Action {
+        id: "active-window",
+        key: SHORTCUT_ACTIVE_WINDOW,
+        label: "Capture the Active Window",
+        args: &["--active-window"],
+    },
+    Action {
         id: "copy-region",
         key: SHORTCUT_COPY_REGION,
         label: "Copy a Region",
@@ -73,13 +79,19 @@ pub const ACTIONS: [Action; 5] = [
 ];
 
 /// Fixed bindings added by the Print key takeover (GNOME only).
-const TAKEOVER: [(&str, &str, &str, &[&str]); 2] = [
+const TAKEOVER: [(&str, &str, &str, &[&str]); 3] = [
     ("print", "Print", "Open the Launcher", &["--launcher"]),
     (
         "print-screen",
         "<Shift>Print",
         "Capture All Screens",
         &["--screen"],
+    ),
+    (
+        "print-window",
+        "<Alt>Print",
+        "Capture the Active Window",
+        &["--active-window"],
     ),
 ];
 
@@ -102,12 +114,16 @@ pub enum Backend {
 }
 
 pub fn backend() -> Backend {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    if is_gnome_family(&desktop) && gnome::available() {
+    if is_gnome() && gnome::available() {
         Backend::Gnome
     } else {
         Backend::Portal
     }
+}
+
+/// Whether this is GNOME or a desktop built on it (Ubuntu, Pop!_OS, …).
+pub fn is_gnome() -> bool {
+    is_gnome_family(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
 }
 
 /// GNOME and the desktops built on it use GNOME Settings Daemon's media keys.
