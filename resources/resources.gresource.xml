@@ -13,5 +13,6 @@
     <file>icons/scalable/actions/markshot-region-symbolic.svg</file>
     <file>icons/scalable/actions/markshot-select-symbolic.svg</file>
     <file>icons/scalable/actions/markshot-text-symbolic.svg</file>
+    <file>icons/scalable/actions/markshot-text-recognition-symbolic.svg</file>
   </gresource>
 </gresources>

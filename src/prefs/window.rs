@@ -6,8 +6,8 @@ use crate::output::save::Format;
 use crate::output::{self, filename};
 use crate::settings::{
     AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, IMAGE_FORMAT, INCLUDE_POINTER,
-    JPEG_QUALITY, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY, SHOW_MAGNIFIER,
-    SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
+    JPEG_QUALITY, OCR_LANGUAGES, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY,
+    SHOW_MAGNIFIER, SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
 };
 
 const WIDGET_NAME: &str = "markshot-preferences";
@@ -153,7 +153,37 @@ fn capture_page(settings: &gio::Settings) -> adw::PreferencesPage {
     page.add(&group);
     page.add(&region_group(settings));
     page.add(&super::window_detection::group());
+    page.add(&text_group(settings));
     page
+}
+
+/// Copy Text (tesseract): the languages, or how to get it.
+fn text_group(settings: &gio::Settings) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Text Recognition"))
+        .build();
+    if !crate::output::ocr::available() {
+        group.set_description(Some(&tr(
+            "Install tesseract-ocr to copy the text in a selection (Ctrl+T).",
+        )));
+        return group;
+    }
+    group.set_description(Some(&tr(
+        "Copy Text (Ctrl+T) reads the text in a selection with tesseract.",
+    )));
+    let languages = adw::EntryRow::builder()
+        .title(tr("Languages (for example eng+deu)"))
+        .show_apply_button(true)
+        .build();
+    languages.set_text(&settings.string(OCR_LANGUAGES));
+    {
+        let settings = settings.clone();
+        languages.connect_apply(move |row| {
+            let _ = settings.set_string(OCR_LANGUAGES, row.text().trim());
+        });
+    }
+    group.add(&languages);
+    group
 }
 
 fn region_group(settings: &gio::Settings) -> adw::PreferencesGroup {

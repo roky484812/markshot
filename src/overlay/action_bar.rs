@@ -1,20 +1,23 @@
-//! The floating bar next to the selection: Capture, Copy, Cancel.
+//! The floating bar next to the selection: Capture, Copy, Extract Text, Pin
+//! and Cancel.
 
 use crate::i18n::tr;
 use std::rc::Rc;
 
 use adw::prelude::*;
 
+use super::Action;
+
 /// What a bar button asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarAction {
-    Capture,
-    Copy,
+    Accept(Action),
     Cancel,
 }
 
-/// Build the bar. In copy mode (`--copy-region`) Copy is the highlighted default.
-pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::Box {
+/// Build the bar. The `default` action's button is highlighted. Extract Text
+/// is only offered when `ocr` (tesseract is installed).
+pub fn build(default: Action, ocr: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::Box {
     let on_action = Rc::new(on_action);
     let bar = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -44,24 +47,44 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
         let on_action = Rc::clone(&on_action);
         button.connect_clicked(move |_| on_action(action));
         bar.append(&button);
+        if action == BarAction::Accept(default) {
+            button.remove_css_class("flat");
+            button.add_css_class("suggested-action");
+        }
         button
     };
 
-    let capture = button(
+    button(
         "camera-photo-symbolic",
         Some(tr("Capture").as_str()),
-        &if copy_mode {
-            tr("Capture the selection")
-        } else {
+        &if default == Action::Capture {
             tr("Capture the selection (Enter)")
+        } else {
+            tr("Capture the selection")
         },
-        BarAction::Capture,
+        BarAction::Accept(Action::Capture),
     );
-    let copy = button(
+    button(
         "edit-copy-symbolic",
         Some(tr("Copy").as_str()),
         tr("Copy to the clipboard without saving (Ctrl+C)").as_str(),
-        BarAction::Copy,
+        BarAction::Accept(Action::Copy),
+    );
+    if ocr {
+        button(
+            "markshot-text-recognition-symbolic",
+            (default == Action::Text)
+                .then(|| tr("Copy Text"))
+                .as_deref(),
+            tr("Copy the text in the selection (Ctrl+T)").as_str(),
+            BarAction::Accept(Action::Text),
+        );
+    }
+    button(
+        "view-pin-symbolic",
+        None,
+        tr("Pin to the screen (Ctrl+P)").as_str(),
+        BarAction::Accept(Action::Pin),
     );
     button(
         "window-close-symbolic",
@@ -69,9 +92,5 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
         tr("Cancel (Esc)").as_str(),
         BarAction::Cancel,
     );
-
-    let default = if copy_mode { copy } else { capture };
-    default.remove_css_class("flat");
-    default.add_css_class("suggested-action");
     bar
 }

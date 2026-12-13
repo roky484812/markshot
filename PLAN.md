@@ -1063,9 +1063,20 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
   installed.
 - **Pin to screen:** a **Pin** button opens the capture in a small borderless
   window that can be dragged, zoomed with the scroll wheel, copied with
-  Ctrl+C and closed with Esc or a double-click. On X11 it stays on top; on
-  Wayland apps can't ask for that, so GNOME's "Always on Top" (Super+drag
-  menu / Alt+Space) is the way.
+  Ctrl+C and closed with Esc or a double-click. GTK 4 has no "keep above"
+  and Wayland apps can't ask for it, so GNOME's "Always on Top"
+  (Alt+Space) is the way, on X11 too (no X11-only code for one feature).
+
+  Done 2026-12-13 on branch `feat/ocr-pin` (v1.1.0), together with OCR:
+  - The overlay's "copy mode" became a default action (Capture, Copy, Text),
+    so `--extract-text` reuses the region overlay with Enter = Copy Text.
+  - Text and Pin ignore the delay: they use the frozen image.
+  - Small captures are scaled up 3× and made grey before tesseract (screen
+    text is ~96 dpi; tesseract wants ~300). A Preferences screenshot read
+    back exactly, including the banner text.
+  - Tested in the headless GNOME session with tesseract 5.5 unpacked into a
+    private folder (not installed): Copy Text put the right text on the
+    clipboard; Pin opened, moved, zoomed, showed its menu and closed.
 - **Run a command after saving** (`after-save-command`, e.g. an upload
   script): run with the file path as `%f`; the first line it prints (e.g. a
   URL) is shown in a notification with an Open button.

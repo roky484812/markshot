@@ -63,6 +63,11 @@
       <summary>Recent captures</summary>
       <description>The last saved screenshots, newest first (listed in the top-bar menu).</description>
     </key>
+    <key name="ocr-languages" type="s">
+      <default>'eng'</default>
+      <summary>Text recognition languages</summary>
+      <description>Tesseract language codes for Copy Text, joined with + (for example eng+deu). Empty uses tesseract's default.</description>
+    </key>
     <key name="copy-to-clipboard" type="b">
       <default>true</default>
       <summary>Copy to clipboard</summary>

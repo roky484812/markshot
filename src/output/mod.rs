@@ -3,6 +3,8 @@
 pub mod clipboard;
 pub mod filename;
 pub mod notify;
+pub mod ocr;
+pub mod pin;
 pub mod save;
 pub mod toast;
 

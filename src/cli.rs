@@ -72,6 +72,7 @@ pub enum Command {
         copy_only: bool,
         delay: u32,
     },
+    ExtractText,
     Preferences,
     ResetShortcuts,
     Quit,
@@ -121,6 +122,10 @@ struct Cli {
     #[arg(long, group = "action")]
     copy_screen: bool,
 
+    /// Select a region and copy the text in it (needs tesseract)
+    #[arg(long, group = "action")]
+    extract_text: bool,
+
     /// Open Preferences
     #[arg(long, group = "action")]
     preferences: bool,
@@ -169,6 +174,8 @@ impl Cli {
             capture(CaptureMode::Region, true)
         } else if self.copy_screen {
             capture(CaptureMode::Monitor, true)
+        } else if self.extract_text {
+            Command::ExtractText
         } else if self.preferences {
             Command::Preferences
         } else if self.reset_shortcuts {
@@ -267,6 +274,10 @@ mod tests {
             Command::ResetShortcuts
         );
         assert_eq!(parse_from(&["--quit"]).unwrap(), Command::Quit);
+        assert_eq!(
+            parse_from(&["--extract-text"]).unwrap(),
+            Command::ExtractText
+        );
     }
 
     #[test]

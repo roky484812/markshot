@@ -34,7 +34,22 @@ pub fn copy(app: &adw::Application, texture: &gdk::Texture) {
     };
     let clipboard = display.clipboard();
     clipboard.set_texture(texture);
+    own(app, &clipboard);
+}
 
+/// Put `text` on the clipboard. Must be called while one of our windows is
+/// focused, like [`copy`].
+pub fn copy_text(app: &adw::Application, text: &str) {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let clipboard = display.clipboard();
+    clipboard.set_text(text);
+    own(app, &clipboard);
+}
+
+/// Stay alive while we own the clipboard.
+fn own(app: &adw::Application, clipboard: &gdk::Clipboard) {
     OWNER_HOLD.with_borrow_mut(|hold| {
         if hold.is_none() {
             *hold = Some(app.hold());

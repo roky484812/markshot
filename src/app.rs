@@ -99,6 +99,7 @@ pub fn command_action(command: &Command) -> Option<(&'static str, Option<glib::V
             "capture",
             Some(service::capture_param(*mode, *copy_only, *delay)),
         )),
+        Command::ExtractText => Some(("extract-text", None)),
         Command::Preferences => Some(("preferences", None)),
         Command::ResetShortcuts => Some(("reset-shortcuts", None)),
         Command::Quit => Some(("quit", None)),
@@ -155,6 +156,15 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
             .build()
     };
 
+    let extract_text = {
+        let service = Rc::clone(service);
+        gio::ActionEntry::builder("extract-text")
+            .activate(move |app: &adw::Application, _, _| {
+                capture::extract_text(app, service.settings());
+            })
+            .build()
+    };
+
     let reset_shortcuts = {
         let service = Rc::clone(service);
         gio::ActionEntry::builder("reset-shortcuts")
@@ -201,6 +211,7 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         open_file,
         show_in_folder,
         launcher,
+        extract_text,
         reset_shortcuts,
         suspend_shortcuts,
         open_folder,

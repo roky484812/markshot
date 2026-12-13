@@ -67,8 +67,8 @@ An optional **Capture the Active Window** shortcut can be set in Preferences.
 
 The same actions are available from the command line: `markshot --launcher`,
 `--region`, `--screen`, `--monitor`, `--window` (under the pointer),
-`--active-window`, `--copy-region`, `--copy-screen`, with `--delay N`. See
-`markshot --help`.
+`--active-window`, `--copy-region`, `--copy-screen`, `--extract-text`, with
+`--delay N`. See `markshot --help` or `man markshot`.
 
 ## Markers
 
@@ -94,6 +94,24 @@ move it, press Delete or Backspace to remove it, or pick a colour or width to
 restyle it. Esc deselects it. Rectangles and ellipses are picked by their
 outline, so the area inside still moves the selection. Ctrl+Z / Ctrl+Shift+Z
 undo and redo every change. Right-click returns to Select.
+
+## Copy Text and Pin
+
+The selection's bar (and the launcher) has two more buttons:
+
+- **Copy Text** (Ctrl+T) reads the text in the selection and copies it, using
+  [tesseract](https://github.com/tesseract-ocr/tesseract). Install it with
+  `sudo apt install tesseract-ocr` (plus `tesseract-ocr-deu` etc. for other
+  languages, set in **Preferences → Capture → Text Recognition**, e.g.
+  `eng+deu`). Without tesseract the button is hidden.
+  `markshot --extract-text` selects a region and copies its text directly.
+- **Pin** (Ctrl+P) keeps the selection on screen in a small borderless
+  window: drag to move it, scroll or +/- to zoom (0 resets), Ctrl+C to copy,
+  right-click for a menu, Esc or a double-click to close. Wayland doesn't let
+  apps keep themselves above others; on GNOME use Alt+Space → **Always on
+  Top**.
+
+Both use what is on screen when you press them, so the delay doesn't apply.
 
 ## Saving
 

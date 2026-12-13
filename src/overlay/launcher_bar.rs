@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
+use super::Action;
 use crate::i18n::{fill, tr};
+use crate::output::ocr;
 use crate::tray::{DELAY_CHOICES, delay_label};
 
 /// What the launcher captures.
@@ -45,8 +47,7 @@ pub enum LauncherEvent {
     Mode(LaunchMode),
     Pointer(bool),
     Delay(u32),
-    Capture,
-    Copy,
+    Accept(Action),
     Close,
 }
 
@@ -211,7 +212,7 @@ impl LauncherBar {
             .build();
         {
             let emit = Rc::clone(&emit);
-            capture.connect_clicked(move |_| emit(LauncherEvent::Capture));
+            capture.connect_clicked(move |_| emit(LauncherEvent::Accept(Action::Capture)));
         }
         let copy = gtk::Button::builder()
             .child(
@@ -227,7 +228,7 @@ impl LauncherBar {
             .build();
         {
             let emit = Rc::clone(&emit);
-            copy.connect_clicked(move |_| emit(LauncherEvent::Copy));
+            copy.connect_clicked(move |_| emit(LauncherEvent::Accept(Action::Copy)));
         }
         let actions = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -236,6 +237,31 @@ impl LauncherBar {
             .build();
         actions.append(&capture);
         actions.append(&copy);
+        let extra = |icon: &str, tooltip: String, action: Action| {
+            let button = gtk::Button::builder()
+                .icon_name(icon)
+                .tooltip_text(tooltip)
+                .focusable(false)
+                .focus_on_click(false)
+                .css_classes(["circular"])
+                .valign(gtk::Align::Center)
+                .build();
+            let emit = Rc::clone(&emit);
+            button.connect_clicked(move |_| emit(LauncherEvent::Accept(action)));
+            actions.append(&button);
+        };
+        if ocr::available() {
+            extra(
+                "markshot-text-recognition-symbolic",
+                tr("Copy the text in the selection (Ctrl+T)"),
+                Action::Text,
+            );
+        }
+        extra(
+            "view-pin-symbolic",
+            tr("Pin to the screen (Ctrl+P)"),
+            Action::Pin,
+        );
 
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

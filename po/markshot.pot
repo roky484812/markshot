@@ -49,50 +49,71 @@ msgstr ""
 msgid "Pixelate"
 msgstr ""
 
-#: src/capture/mod.rs:46
+#: src/capture/mod.rs:49
 msgid "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again."
 msgstr ""
 
-#: src/capture/mod.rs:49
+#: src/capture/mod.rs:52
 msgid "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in."
-msgstr ""
-
-#: src/capture/mod.rs:53
-#, no-c-format
-msgid "The screenshot service failed: {}"
 msgstr ""
 
 #: src/capture/mod.rs:56
 #, no-c-format
-msgid "Could not read the screenshot: {}"
+msgid "The screenshot service failed: {}"
 msgstr ""
 
 #: src/capture/mod.rs:59
 #, no-c-format
+msgid "Could not read the screenshot: {}"
+msgstr ""
+
+#: src/capture/mod.rs:62
+#, no-c-format
 msgid "Could not save the screenshot: {}"
 msgstr ""
 
-#: src/capture/mod.rs:391
-msgid "Couldn't save the screenshot"
+#: src/capture/mod.rs:64
+#, no-c-format
+msgid "Could not read the text: {}"
 msgstr ""
 
-#: src/capture/mod.rs:402
-msgid "Saved and copied to clipboard"
+#: src/capture/mod.rs:181
+msgid "Reading text…"
 msgstr ""
 
-#: src/capture/mod.rs:403 src/output/notify.rs:24
-msgid "Screenshot saved"
+#: src/capture/mod.rs:185
+msgid "Couldn't read the text"
 msgstr ""
 
-#: src/capture/mod.rs:404
-msgid "Copied to clipboard"
+#: src/capture/mod.rs:191
+msgid "No text found"
 msgstr ""
 
-#: src/capture/mod.rs:407
+#: src/capture/mod.rs:194
+msgid "Text copied to clipboard"
+msgstr ""
+
+#: src/capture/mod.rs:199 src/capture/mod.rs:477
 msgid "Couldn't copy: MarkShot didn't get focus"
 msgstr ""
 
-#: src/capture/mod.rs:409
+#: src/capture/mod.rs:461
+msgid "Couldn't save the screenshot"
+msgstr ""
+
+#: src/capture/mod.rs:472
+msgid "Saved and copied to clipboard"
+msgstr ""
+
+#: src/capture/mod.rs:473 src/output/notify.rs:24
+msgid "Screenshot saved"
+msgstr ""
+
+#: src/capture/mod.rs:474
+msgid "Copied to clipboard"
+msgstr ""
+
+#: src/capture/mod.rs:479
 msgid "Done"
 msgstr ""
 
@@ -140,6 +161,35 @@ msgstr ""
 msgid "Try Again"
 msgstr ""
 
+#: src/output/ocr.rs:31
+msgid "tesseract isn't installed."
+msgstr ""
+
+#: src/output/ocr.rs:37
+msgid "preparing the image crashed."
+msgstr ""
+
+#: src/output/ocr.rs:69
+#, no-c-format
+msgid "tesseract failed: {}"
+msgstr ""
+
+#: src/output/pin.rs:37
+msgid "MarkShot: Pinned Screenshot"
+msgstr ""
+
+#: src/output/pin.rs:96 src/overlay/action_bar.rs:69 src/overlay/launcher_bar.rs:221
+msgid "Copy"
+msgstr ""
+
+#: src/output/pin.rs:97
+msgid "Actual Size"
+msgstr ""
+
+#: src/output/pin.rs:98
+msgid "Close"
+msgstr ""
+
 #: src/output/save.rs:105
 #, no-c-format
 msgid "the image couldn't be encoded ({})"
@@ -175,27 +225,35 @@ msgstr ""
 msgid "Capturing…"
 msgstr ""
 
-#: src/overlay/action_bar.rs:52 src/overlay/launcher_bar.rs:203 src/overlay/launcher_bar.rs:286 src/prefs/window.rs:139 src/prefs/window.rs:150
+#: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:204 src/overlay/launcher_bar.rs:312 src/prefs/window.rs:139 src/prefs/window.rs:150
 msgid "Capture"
 msgstr ""
 
-#: src/overlay/action_bar.rs:54
-msgid "Capture the selection"
-msgstr ""
-
-#: src/overlay/action_bar.rs:56
+#: src/overlay/action_bar.rs:61
 msgid "Capture the selection (Enter)"
 msgstr ""
 
-#: src/overlay/action_bar.rs:62 src/overlay/launcher_bar.rs:220
-msgid "Copy"
+#: src/overlay/action_bar.rs:63
+msgid "Capture the selection"
 msgstr ""
 
-#: src/overlay/action_bar.rs:63 src/overlay/launcher_bar.rs:223
+#: src/overlay/action_bar.rs:70 src/overlay/launcher_bar.rs:224
 msgid "Copy to the clipboard without saving (Ctrl+C)"
 msgstr ""
 
-#: src/overlay/action_bar.rs:69
+#: src/overlay/action_bar.rs:77
+msgid "Copy Text"
+msgstr ""
+
+#: src/overlay/action_bar.rs:79 src/overlay/launcher_bar.rs:256
+msgid "Copy the text in the selection (Ctrl+T)"
+msgstr ""
+
+#: src/overlay/action_bar.rs:86 src/overlay/launcher_bar.rs:262
+msgid "Pin to the screen (Ctrl+P)"
+msgstr ""
+
+#: src/overlay/action_bar.rs:92
 msgid "Cancel (Esc)"
 msgstr ""
 
@@ -211,64 +269,68 @@ msgstr ""
 msgid "MarkShot: Delay"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:110
+#: src/overlay/launcher_bar.rs:111
 msgid "Region"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:111
+#: src/overlay/launcher_bar.rs:112
 msgid "Drag to select an area (Alt+R)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:116
+#: src/overlay/launcher_bar.rs:117
 msgid "Screen"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:117
+#: src/overlay/launcher_bar.rs:118
 msgid "Click a screen to capture it (Alt+S)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:123
+#: src/overlay/launcher_bar.rs:124
 msgid "Window"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:125
+#: src/overlay/launcher_bar.rs:126
 msgid "Click a window to capture it (Alt+W)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:127
+#: src/overlay/launcher_bar.rs:128
 msgid "Pick a window with the desktop's screenshot tool (Alt+W)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:137
+#: src/overlay/launcher_bar.rs:138
 msgid "Pointer"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:140
+#: src/overlay/launcher_bar.rs:141
 msgid "Include the mouse pointer (Alt+P)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:176
+#: src/overlay/launcher_bar.rs:177
 msgid "Close (Esc)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:207
+#: src/overlay/launcher_bar.rs:208
 msgid "Capture and save (Enter)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:288
+#: src/overlay/launcher_bar.rs:314
 #, no-c-format
 msgid "Capture in {} s"
 msgstr ""
 
-#: src/overlay/mod.rs:554
+#: src/overlay/mod.rs:560
 msgid "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:556
+#: src/overlay/mod.rs:562
+msgid "Select an area with text  ·  Enter to copy the text  ·  Esc to cancel"
+msgstr ""
+
+#: src/overlay/mod.rs:564
 msgid "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
 msgstr ""
 
-#: src/overlay/mod.rs:558
+#: src/overlay/mod.rs:566
 msgid "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
 msgstr ""
 
@@ -419,95 +481,111 @@ msgstr ""
 msgid "Draw the mouse pointer into screenshots"
 msgstr ""
 
-#: src/prefs/window.rs:161
-msgid "Region Selection"
+#: src/prefs/window.rs:163
+msgid "Text Recognition"
 msgstr ""
 
 #: src/prefs/window.rs:166
-msgid "Show Magnifier"
+msgid "Install tesseract-ocr to copy the text in a selection (Ctrl+T)."
 msgstr ""
 
-#: src/prefs/window.rs:167
-msgid "Zoom in on the pixels under the pointer while selecting (Space toggles it)"
+#: src/prefs/window.rs:171
+msgid "Copy Text (Ctrl+T) reads the text in a selection with tesseract."
 msgstr ""
 
-#: src/prefs/window.rs:172
-msgid "Remember Last Region"
-msgstr ""
-
-#: src/prefs/window.rs:173
-msgid "Start with the previously captured area selected"
-msgstr ""
-
-#: src/prefs/window.rs:180
-msgid "After Capture"
-msgstr ""
-
-#: src/prefs/window.rs:185
-msgid "Copy to Clipboard"
-msgstr ""
-
-#: src/prefs/window.rs:186
-msgid "Also copy every capture to the clipboard (Quick Copy always does)"
+#: src/prefs/window.rs:175
+msgid "Languages (for example eng+deu)"
 msgstr ""
 
 #: src/prefs/window.rs:191
+msgid "Region Selection"
+msgstr ""
+
+#: src/prefs/window.rs:196
+msgid "Show Magnifier"
+msgstr ""
+
+#: src/prefs/window.rs:197
+msgid "Zoom in on the pixels under the pointer while selecting (Space toggles it)"
+msgstr ""
+
+#: src/prefs/window.rs:202
+msgid "Remember Last Region"
+msgstr ""
+
+#: src/prefs/window.rs:203
+msgid "Start with the previously captured area selected"
+msgstr ""
+
+#: src/prefs/window.rs:210
+msgid "After Capture"
+msgstr ""
+
+#: src/prefs/window.rs:215
+msgid "Copy to Clipboard"
+msgstr ""
+
+#: src/prefs/window.rs:216
+msgid "Also copy every capture to the clipboard (Quick Copy always does)"
+msgstr ""
+
+#: src/prefs/window.rs:221
 msgid "Show Notification"
 msgstr ""
 
-#: src/prefs/window.rs:192
+#: src/prefs/window.rs:222
 msgid "Notify after saving, with Open and Show in Folder"
 msgstr ""
 
-#: src/prefs/window.rs:199
+#: src/prefs/window.rs:229
 msgid "Saving"
 msgstr ""
 
-#: src/prefs/window.rs:200
+#: src/prefs/window.rs:230
 msgid "Quick Copy never saves a file."
 msgstr ""
 
-#: src/prefs/window.rs:205
+#: src/prefs/window.rs:235
 msgid "Save Automatically"
 msgstr ""
 
-#: src/prefs/window.rs:206
+#: src/prefs/window.rs:236
 msgid "Save every capture to the screenshots folder"
 msgstr ""
 
-#: src/prefs/window.rs:219
+#: src/prefs/window.rs:249
 msgid "WebP (lossless)"
 msgstr ""
 
-#: src/prefs/window.rs:224
+#: src/prefs/window.rs:254
 msgid "Format"
 msgstr ""
 
-#: src/prefs/window.rs:225
+#: src/prefs/window.rs:255
 msgid "PNG and WebP keep every pixel; JPEG makes smaller files"
 msgstr ""
 
-#: src/prefs/window.rs:253
+#: src/prefs/window.rs:283
 msgid "JPEG Quality"
 msgstr ""
 
-#: src/prefs/window.rs:254
+#: src/prefs/window.rs:284
 msgid "Higher looks better and makes larger files"
 msgstr ""
 
-#: src/prefs/window.rs:270
+#: src/prefs/window.rs:300
 msgid "Screenshots Folder"
 msgstr ""
 
-#: src/prefs/window.rs:292
+#: src/prefs/window.rs:322
 msgid "Choose Folder"
 msgstr ""
 
-#: src/prefs/window.rs:301
+#: src/prefs/window.rs:331
 msgid "Choose Screenshots Folder"
 msgstr ""
 
-#: src/prefs/window.rs:325
+#: src/prefs/window.rs:355
 msgid "Filename Template"
 msgstr ""
 

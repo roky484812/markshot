@@ -30,7 +30,7 @@ use crate::annotate::render::{self, Background};
 use crate::annotate::{self};
 use crate::capture::{self, geometry, geometry::Rect, pointer::Cursor};
 use crate::i18n::tr;
-use crate::output::clipboard;
+use crate::output::{clipboard, ocr};
 use crate::settings::{
     self, CAPTURE_DELAY, COPY_TO_CLIPBOARD, INCLUDE_POINTER, LAST_REGION, LAUNCHER_MODE,
     MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION, SHOW_MAGNIFIER,
@@ -69,6 +69,10 @@ pub enum Action {
     Capture,
     /// Clipboard only, nothing saved.
     Copy,
+    /// Recognise the text in the selection and copy it (tesseract).
+    Text,
+    /// Show the selection in a small window that stays on screen.
+    Pin,
 }
 
 pub struct Selected {
@@ -100,8 +104,9 @@ pub enum Outcome {
 
 /// How to open the overlay.
 pub struct Options {
-    /// Quick Copy (`--copy-region`): Copy is the default action.
-    pub copy_mode: bool,
+    /// What Enter and a double-click do: Copy for Quick Copy
+    /// (`--copy-region`), Text for `--extract-text`, else Capture.
+    pub default: Action,
     /// Show the launcher panel.
     pub launcher: bool,
     /// The pointer image for "Include pointer". The launcher always passes it
@@ -188,7 +193,8 @@ struct State {
     /// Last pointer position (global logical coordinates).
     pointer: Option<(f64, f64)>,
     show_magnifier: bool,
-    copy_mode: bool,
+    /// What Enter and a double-click do.
+    default: Action,
     /// The pointer image for "Include pointer".
     cursor: Option<Cursor>,
     include_pointer: bool,
@@ -404,7 +410,7 @@ pub async fn select_region(
     options: Options,
 ) -> Option<Outcome> {
     let Options {
-        copy_mode,
+        default,
         launcher,
         cursor,
         windows,
@@ -469,7 +475,7 @@ pub async fn select_region(
             selection: Selection::new(RectF::from(layout)),
             pointer: None,
             show_magnifier: settings.boolean(SHOW_MAGNIFIER),
-            copy_mode,
+            default,
             include_pointer: cursor.is_some() && settings.boolean(INCLUDE_POINTER),
             cursor,
             frozen_pointer: None,
@@ -531,9 +537,9 @@ fn saved_style(settings: &gio::Settings) -> Style {
 fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen {
     let weak = Rc::downgrade(shared);
     let area = RectF::from(capture::logical_rect(monitor));
-    let (copy_mode, launcher) = {
+    let (default, launcher) = {
         let st = shared.borrow();
-        (st.copy_mode, st.launcher.is_some())
+        (st.default, st.launcher.is_some())
     };
 
     let view = RegionView::new();
@@ -550,8 +556,10 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
     }
 
     let hint = gtk::Label::builder()
-        .label(if copy_mode {
+        .label(if default == Action::Copy {
             tr("Select an area to copy  ·  Enter to copy  ·  Esc to cancel")
+        } else if default == Action::Text {
+            tr("Select an area with text  ·  Enter to copy the text  ·  Esc to cancel")
         } else if launcher {
             tr("Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close")
         } else {
@@ -573,11 +581,10 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
 
     let bar = {
         let weak = weak.clone();
-        action_bar::build(copy_mode, move |action| {
+        action_bar::build(default, ocr::available(), move |action| {
             let Some(shared) = weak.upgrade() else { return };
             match action {
-                BarAction::Capture => accept(&shared, Action::Capture),
-                BarAction::Copy => accept(&shared, Action::Copy),
+                BarAction::Accept(action) => accept(&shared, action),
                 BarAction::Cancel => finish(&shared, None),
             }
         })
@@ -766,19 +773,19 @@ fn add_pointer_controllers(
         click.connect_pressed(move |gesture, n_press, x, y| {
             let Some(shared) = weak.upgrade() else { return };
             let (gx, gy) = global(x, y);
-            let (inside, has_selection, tool, copy_mode, picks) = {
+            let (inside, has_selection, tool, default, picks) = {
                 let st = shared.borrow();
                 (
                     st.selection.rect().is_some_and(|r| r.contains(gx, gy)),
                     st.selection.rect().is_some(),
                     st.tool,
-                    st.copy_mode,
+                    st.default,
                     st.picks(),
                 )
             };
             match gesture.current_button() {
                 gdk::BUTTON_PRIMARY if n_press == 2 && inside && tool == Tool::Select => {
-                    accept(&shared, default_action(copy_mode));
+                    accept(&shared, default);
                 }
                 gdk::BUTTON_SECONDARY if tool.draws() => set_tool(&shared, Tool::Select),
                 gdk::BUTTON_SECONDARY if has_selection && picks => finish(&shared, None),
@@ -906,14 +913,6 @@ fn select_screen(st: &mut State, index: usize) {
     }
 }
 
-fn default_action(copy_mode: bool) -> Action {
-    if copy_mode {
-        Action::Copy
-    } else {
-        Action::Capture
-    }
-}
-
 fn on_toolbar(shared: &Shared, event: ToolbarEvent) {
     match event {
         ToolbarEvent::Tool(tool) => set_tool(shared, tool),
@@ -972,8 +971,7 @@ fn on_launcher(shared: &Shared, event: LauncherEvent) {
             drop(st);
             refresh(shared);
         }
-        LauncherEvent::Capture => accept(shared, Action::Capture),
-        LauncherEvent::Copy => accept(shared, Action::Copy),
+        LauncherEvent::Accept(action) => accept(shared, action),
         LauncherEvent::Close => finish(shared, None),
     }
 }
@@ -1224,10 +1222,12 @@ fn handle_key(
             if !shared.borrow().dragging() && delete_marker(shared) => {}
         gdk::Key::Escape => finish(shared, None),
         gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
-            let copy_mode = shared.borrow().copy_mode;
-            accept(shared, default_action(copy_mode));
+            let default = shared.borrow().default;
+            accept(shared, default);
         }
         gdk::Key::c if ctrl => accept(shared, Action::Copy),
+        gdk::Key::t if ctrl && ocr::available() => accept(shared, Action::Text),
+        gdk::Key::p if ctrl => accept(shared, Action::Pin),
         gdk::Key::z if ctrl && shift => history(shared, Document::redo),
         gdk::Key::z if ctrl => history(shared, Document::undo),
         gdk::Key::y if ctrl => history(shared, Document::redo),
@@ -1433,7 +1433,11 @@ fn accept(shared: &Shared, action: Action) {
         {
             eprintln!("markshot: could not remember the region: {err}");
         }
-        let delay = st.delay();
+        // Text and Pin use what is on screen now; the delay is for captures.
+        let delay = match action {
+            Action::Capture | Action::Copy => st.delay(),
+            Action::Text | Action::Pin => 0,
+        };
         if delay > 0 {
             // Grab again after the countdown (no markers: see markers_enabled).
             let delayed = Delayed {
@@ -1446,7 +1450,8 @@ fn accept(shared: &Shared, action: Action) {
             finish(shared, Some(Outcome::Delayed(delayed)));
             return;
         }
-        let copy = action == Action::Copy || st.settings.boolean(COPY_TO_CLIPBOARD);
+        let copy = action == Action::Copy
+            || (action == Action::Capture && st.settings.boolean(COPY_TO_CLIPBOARD));
         (
             Arc::clone(&st.desktop),
             st.layout,

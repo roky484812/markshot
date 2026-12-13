@@ -17,10 +17,11 @@ use image::RgbaImage;
 
 use crate::cli::CaptureMode;
 use crate::i18n::{fill, tr};
-use crate::output::{self, clipboard, notify, save, toast::Toast};
+use crate::output::{self, clipboard, notify, ocr, pin, save, toast::Toast};
 use crate::overlay;
 use crate::settings::{
-    self, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER, SHOW_NOTIFICATION,
+    self, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER, OCR_LANGUAGES,
+    SHOW_NOTIFICATION,
 };
 use geometry::Rect;
 
@@ -38,6 +39,8 @@ pub enum CaptureError {
     Portal(String),
     Decode(String),
     Save(String),
+    /// Text recognition failed.
+    Text(String),
 }
 
 impl fmt::Display for CaptureError {
@@ -58,6 +61,7 @@ impl fmt::Display for CaptureError {
             CaptureError::Save(e) => {
                 f.write_str(&fill(&tr("Could not save the screenshot: {}"), &[e]))
             }
+            CaptureError::Text(e) => f.write_str(&fill(&tr("Could not read the text: {}"), &[e])),
         }
     }
 }
@@ -133,7 +137,7 @@ async fn run_launcher(
         .await
         .map(|windows| windows.into_iter().map(|w| w.rect).collect());
     let options = overlay::Options {
-        copy_mode: false,
+        default: overlay::Action::Capture,
         launcher: true,
         cursor: Some(pointer::Cursor::load()),
         windows,
@@ -144,6 +148,61 @@ async fn run_launcher(
     }
 }
 
+/// Select a region and copy the text in it (`--extract-text`). Ignored if a
+/// capture is running.
+pub fn extract_text(app: &adw::Application, settings: &gio::Settings) {
+    spawn(
+        app,
+        settings,
+        ("app.extract-text", None),
+        |app, settings| async move {
+            let desktop = grab_desktop().await?;
+            let options = overlay::Options {
+                default: overlay::Action::Text,
+                launcher: false,
+                cursor: None,
+                windows: None,
+            };
+            match overlay::select_region(&app, &settings, desktop, options).await {
+                None => Ok(()),
+                Some(outcome) => finish_selection(&app, &settings, outcome).await,
+            }
+        },
+    );
+}
+
+/// Recognise the text in `image` and put it on the clipboard.
+async fn copy_text(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    image: RgbaImage,
+) -> Result<(), CaptureError> {
+    let toast = Toast::show(app);
+    toast.set_message("edit-find-symbolic", &tr("Reading text…"));
+    let text = match ocr::recognise(image, &settings.string(OCR_LANGUAGES)).await {
+        Ok(text) => text,
+        Err(err) => {
+            toast.set_message("dialog-error-symbolic", &tr("Couldn't read the text"));
+            toast.close_after(TOAST_DURATION);
+            return Err(CaptureError::Text(err));
+        }
+    };
+    if text.is_empty() {
+        toast.set_message("dialog-information-symbolic", &tr("No text found"));
+    } else if toast.wait_until_active(FOCUS_TIMEOUT).await {
+        clipboard::copy_text(app, &text);
+        toast.set_message("edit-copy-symbolic", &tr("Text copied to clipboard"));
+    } else {
+        eprintln!("markshot: the toast never got keyboard focus; clipboard not set");
+        toast.set_message(
+            "dialog-warning-symbolic",
+            &tr("Couldn't copy: MarkShot didn't get focus"),
+        );
+    }
+    toast.close_after(TOAST_DURATION);
+    Ok(())
+}
+
 /// Deliver what the overlay produced.
 async fn finish_selection(
     app: &adw::Application,
@@ -151,6 +210,13 @@ async fn finish_selection(
     outcome: overlay::Outcome,
 ) -> Result<(), CaptureError> {
     match outcome {
+        overlay::Outcome::Done(selected) if selected.action == overlay::Action::Text => {
+            copy_text(app, settings, selected.image).await
+        }
+        overlay::Outcome::Done(selected) if selected.action == overlay::Action::Pin => {
+            pin::show(app, &selected.image);
+            Ok(())
+        }
         overlay::Outcome::Done(selected) => {
             let copy_only = selected.action == overlay::Action::Copy;
             let toast = Toast::show(app);
@@ -301,7 +367,11 @@ async fn run(
     match mode {
         CaptureMode::Region => {
             let options = overlay::Options {
-                copy_mode: copy_only,
+                default: if copy_only {
+                    overlay::Action::Copy
+                } else {
+                    overlay::Action::Capture
+                },
                 launcher: false,
                 cursor,
                 windows: None,
