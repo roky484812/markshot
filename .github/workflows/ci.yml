@@ -18,7 +18,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config dpkg-dev \
+            build-essential pkg-config dpkg-dev gettext lintian \
+            appstream desktop-file-utils man-db \
             libgtk-4-dev libadwaita-1-dev
 
       - uses: dtolnay/rust-toolchain@stable
@@ -35,6 +36,14 @@ jobs:
 
       - name: Test
         run: cargo test --locked
+
+      - name: Validate data files
+        run: make check-data
+
+      - name: Translation template is up to date
+        run: |
+          make pot
+          git diff --exit-code po/markshot.pot
 
       - uses: taiki-e/install-action@v2
         with:
