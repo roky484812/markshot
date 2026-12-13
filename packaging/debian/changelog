@@ -1,3 +1,15 @@
+markshot (1.0.0-1) unstable; urgency=medium
+
+  * First stable release.
+  * Clear messages when no screenshot service is installed and when saving
+    fails (disk full, no permission, read-only); failure notifications have
+    a Try Again button.
+  * Translatable (gettext); a man page; depends on libglib2.0-bin so the
+    settings schema is always compiled.
+  * Tested to install on Ubuntu 24.04, Ubuntu 26.04 and Debian 13.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 13 Dec 2026 16:00:00 +0600
+
 markshot (0.9.0-1) unstable; urgency=medium
 
   * Phase 9: save as PNG, JPEG (with a quality setting) or lossless WebP.

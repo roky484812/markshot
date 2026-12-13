@@ -1024,6 +1024,25 @@ Tasks (refined 2026-12-13 to what can be checked from this machine)
 6. README: install, shortcuts table, distro matrix, Wayland limitations,
    troubleshooting, uninstall steps.
 
+Implementation notes (done 2026-12-13):
+- `tools/distro-test.sh` found a real bug: a minimal Ubuntu 24.04 had no
+  `glib-compile-schemas` (`libglib2.0-bin` isn't pulled in by GTK there),
+  so the settings schema would never be compiled. The package now depends
+  on `libglib2.0-bin`. All three images then passed.
+- The tray-host warning already existed (Preferences banner, phase 1).
+- The build image's xgettext (0.21) can't read Rust, so
+  `tools/extract-strings.py` extracts `tr("…")`, `N_("…")` and
+  `ngettext("…", "…")`. CI fails if `po/markshot.pot` is stale.
+- cargo-deb refuses an asset pattern that matches nothing, so translations
+  go in a `translated` package variant that `build-deb.sh` picks only when
+  `po/LINGUAS` lists a language. No translations ship yet; a throwaway
+  en_GB file proved the whole path (Preferences and launcher showed it).
+- GNOME shortcut names stay English: they are stored in the user's settings
+  and must not change with the language.
+- Save errors lead with the reason, because notifications cut long text.
+- Not tested: the release workflow (it runs only when a tag is pushed),
+  KDE / Cinnamon / Xfce desktops, upgrading from 0.9.0 with apt.
+
 Commits (branch `phase-10-release`, tag **`v1.0.0`**):
 - `docs(plan): refine phase 10 and 11`
 - `fix: explain missing portals and failed saves, offer to retry`
