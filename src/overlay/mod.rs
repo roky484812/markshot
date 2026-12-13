@@ -91,6 +91,9 @@ pub struct Delayed {
     pub scale: Option<f64>,
     pub action: Action,
     pub delay: u32,
+    /// Region mode: after the countdown, open the selection again on the new
+    /// screenshot (with this area selected) so markers can be drawn.
+    pub region: bool,
 }
 
 /// How the overlay ended (cancelling gives `None`).
@@ -115,6 +118,8 @@ pub struct Options {
     /// Window frames (global logical, topmost first) for the launcher's
     /// Window mode; `None` when this session can't tell.
     pub windows: Option<Vec<Rect>>,
+    /// An area to start with selected (global logical).
+    pub selection: Option<Rect>,
 }
 
 thread_local! {
@@ -349,7 +354,8 @@ impl State {
     }
 
     /// Markers belong to the frozen image, so a delayed capture (which grabs
-    /// the screen again later) has none.
+    /// the screen again later) hides them here; a region opens again after
+    /// the countdown with markers.
     fn markers_enabled(&self) -> bool {
         self.delay() == 0
     }
@@ -414,6 +420,7 @@ pub async fn select_region(
         launcher,
         cursor,
         windows,
+        selection,
     } = options;
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
@@ -513,6 +520,9 @@ pub async fn select_region(
         // Nothing until the pointer is over a window.
         LaunchMode::Window => {}
         LaunchMode::Region => restore_last_region(&shared),
+    }
+    if let Some(rect) = selection {
+        shared.borrow_mut().selection.set(Some(RectF::from(rect)));
     }
     refresh(&shared);
     for window in windows {
@@ -1439,12 +1449,14 @@ fn accept(shared: &Shared, action: Action) {
             Action::Text | Action::Pin => 0,
         };
         if delay > 0 {
-            // Grab again after the countdown (no markers: see markers_enabled).
+            // Grab again after the countdown; a region then opens again for
+            // markers (see markers_enabled).
             let delayed = Delayed {
                 rect,
                 scale: st.native_scale(&r),
                 action,
                 delay,
+                region: st.mode() == LaunchMode::Region,
             };
             drop(st);
             finish(shared, Some(Outcome::Delayed(delayed)));

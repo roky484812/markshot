@@ -141,6 +141,7 @@ async fn run_launcher(
         launcher: true,
         cursor: Some(pointer::Cursor::load()),
         windows,
+        selection: None,
     };
     match overlay::select_region(app, settings, desktop, options).await {
         None => Ok(()),
@@ -162,6 +163,7 @@ pub fn extract_text(app: &adw::Application, settings: &gio::Settings) {
                 launcher: false,
                 cursor: None,
                 windows: None,
+                selection: None,
             };
             match overlay::select_region(&app, &settings, desktop, options).await {
                 None => Ok(()),
@@ -230,7 +232,8 @@ async fn finish_selection(
             )
             .await
         }
-        overlay::Outcome::Delayed(delayed) => capture_later(app, settings, delayed).await,
+        // Boxed: a delayed region opens the selection again (recursion).
+        overlay::Outcome::Delayed(delayed) => Box::pin(capture_later(app, settings, delayed)).await,
         overlay::Outcome::PickWindow => desktop_picks_window(app, settings, false).await,
     }
 }
@@ -333,6 +336,21 @@ async fn capture_later(
     let cursor = settings
         .boolean(INCLUDE_POINTER)
         .then(pointer::Cursor::load);
+    if delayed.region {
+        // Show the new screenshot with the same area selected, so markers
+        // can be drawn before saving.
+        let options = overlay::Options {
+            default: delayed.action,
+            launcher: false,
+            cursor,
+            windows: None,
+            selection: Some(delayed.rect),
+        };
+        return match overlay::select_region(app, settings, desktop, options).await {
+            None => Ok(()),
+            Some(outcome) => finish_selection(app, settings, outcome).await,
+        };
+    }
     let toast = Toast::show(app);
     draw_pointer(&mut desktop, &toast, cursor.as_ref()).await;
     let image = match desktop_layout() {
@@ -375,6 +393,7 @@ async fn run(
                 launcher: false,
                 cursor,
                 windows: None,
+                selection: None,
             };
             match overlay::select_region(app, settings, desktop, options).await {
                 None => Ok(()), // cancelled
