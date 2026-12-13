@@ -1,6 +1,7 @@
 //! Where captures go: disk, clipboard, notifications.
 
 pub mod clipboard;
+pub mod command;
 pub mod filename;
 pub mod notify;
 pub mod ocr;

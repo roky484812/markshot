@@ -5,9 +5,10 @@ use crate::i18n::{N_, tr};
 use crate::output::save::Format;
 use crate::output::{self, filename};
 use crate::settings::{
-    AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, IMAGE_FORMAT, INCLUDE_POINTER,
-    JPEG_QUALITY, OCR_LANGUAGES, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY,
-    SHOW_MAGNIFIER, SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
+    AFTER_SAVE_COMMAND, AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE,
+    IMAGE_FORMAT, INCLUDE_POINTER, JPEG_QUALITY, OCR_LANGUAGES, REMEMBER_LAST_REGION,
+    RUN_IN_BACKGROUND, SAVE_DIRECTORY, SHOW_MAGNIFIER, SHOW_NOTIFICATION, SHOW_TRAY_ICON,
+    START_ON_LOGIN,
 };
 
 const WIDGET_NAME: &str = "markshot-preferences";
@@ -237,6 +238,7 @@ fn saving_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     ));
     group.add(&folder_row(settings));
     group.add(&template_row(settings));
+    group.add(&command_row(settings));
     group.add(&format_row(settings));
     group.add(&quality_row(settings));
     group
@@ -350,6 +352,23 @@ fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
 }
 
 /// Filename template entry with a live example underneath.
+/// The after-save command, applied with the row's ✓ button.
+fn command_row(settings: &gio::Settings) -> adw::EntryRow {
+    let row = adw::EntryRow::builder()
+        .title(tr("Run After Saving (%f is the file)"))
+        .show_apply_button(true)
+        .tooltip_text(tr(
+            "A command run with each saved screenshot, e.g. an upload script. The first line it prints, such as a link, is shown in a notification.",
+        ))
+        .build();
+    row.set_text(&settings.string(AFTER_SAVE_COMMAND));
+    let settings = settings.clone();
+    row.connect_apply(move |row| {
+        let _ = settings.set_string(AFTER_SAVE_COMMAND, row.text().trim());
+    });
+    row
+}
+
 fn template_row(settings: &gio::Settings) -> adw::EntryRow {
     let row = adw::EntryRow::builder()
         .title(tr("Filename Template"))

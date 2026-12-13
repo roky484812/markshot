@@ -1080,6 +1080,12 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
 - **Run a command after saving** (`after-save-command`, e.g. an upload
   script): run with the file path as `%f`; the first line it prints (e.g. a
   URL) is shown in a notification with an Open button.
+
+  Done 2026-12-13 on branch `feat/after-save-command` (v1.2.0). The command
+  is split with `g_shell_parse_argv` and `%f` replaced inside the argument
+  list, so odd file names can't inject shell code. Headless test: an
+  "upload" script copied the file and its link showed in a notification; a
+  failing command showed its error line.
 - **APT repository:** `packaging/apt-repo.sh` builds a signed repo (Packages,
   Release, InRelease) from `dist/*.deb`, and `.github/workflows/apt-repo.yml`
   publishes it to GitHub Pages on release tags — only when a signing-key

@@ -17,11 +17,11 @@ use image::RgbaImage;
 
 use crate::cli::CaptureMode;
 use crate::i18n::{fill, tr};
-use crate::output::{self, clipboard, notify, ocr, pin, save, toast::Toast};
+use crate::output::{self, clipboard, command, notify, ocr, pin, save, toast::Toast};
 use crate::overlay;
 use crate::settings::{
-    self, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER, OCR_LANGUAGES,
-    SHOW_NOTIFICATION,
+    self, AFTER_SAVE_COMMAND, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
+    OCR_LANGUAGES, SHOW_NOTIFICATION,
 };
 use geometry::Rect;
 
@@ -486,6 +486,7 @@ async fn deliver(
         if settings.boolean(SHOW_NOTIFICATION) {
             notify::saved(app, path, copied);
         }
+        command::run_after_save(app, &settings.string(AFTER_SAVE_COMMAND), path);
     }
     Ok(())
 }

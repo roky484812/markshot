@@ -141,12 +141,30 @@ msgstr ""
 msgid "…"
 msgstr ""
 
-#: src/output/notify.rs:18
-msgid "Also copied to the clipboard."
+#: src/output/command.rs:25
+#, no-c-format
+msgid "the command can't be read: {}"
 msgstr ""
 
-#: src/output/notify.rs:28
+#: src/output/command.rs:98
+#, no-c-format
+msgid "it exited with status {}"
+msgstr ""
+
+#: src/output/command.rs:112
+msgid "Command finished"
+msgstr ""
+
+#: src/output/command.rs:118 src/output/notify.rs:28
 msgid "Open"
+msgstr ""
+
+#: src/output/command.rs:126
+msgid "The command after saving failed"
+msgstr ""
+
+#: src/output/notify.rs:18
+msgid "Also copied to the clipboard."
 msgstr ""
 
 #: src/output/notify.rs:30
@@ -225,7 +243,7 @@ msgstr ""
 msgid "Capturing…"
 msgstr ""
 
-#: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:204 src/overlay/launcher_bar.rs:312 src/prefs/window.rs:139 src/prefs/window.rs:150
+#: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:204 src/overlay/launcher_bar.rs:312 src/prefs/window.rs:140 src/prefs/window.rs:151
 msgid "Capture"
 msgstr ""
 
@@ -413,179 +431,187 @@ msgstr ""
 msgid "Add Ctrl, Alt or Super to that key, so it doesn't get in the way of typing."
 msgstr ""
 
-#: src/prefs/window.rs:30
+#: src/prefs/window.rs:31
 msgid "The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again."
 msgstr ""
 
-#: src/prefs/window.rs:58 src/tray.rs:214
+#: src/prefs/window.rs:59 src/tray.rs:214
 msgid "About MarkShot"
 msgstr ""
 
-#: src/prefs/window.rs:62
+#: src/prefs/window.rs:63
 msgid "Main Menu"
 msgstr ""
 
-#: src/prefs/window.rs:75
+#: src/prefs/window.rs:76
 msgid "MarkShot Preferences"
 msgstr ""
 
-#: src/prefs/window.rs:90
+#: src/prefs/window.rs:91
 msgid "Show in Top Bar"
 msgstr ""
 
-#: src/prefs/window.rs:91
+#: src/prefs/window.rs:92
 msgid "Show the MarkShot icon with the capture menu in the top bar"
 msgstr ""
 
-#: src/prefs/window.rs:94
+#: src/prefs/window.rs:95
 msgid "Top Bar"
 msgstr ""
 
-#: src/prefs/window.rs:101
+#: src/prefs/window.rs:102
 msgid "Start on Login"
 msgstr ""
 
-#: src/prefs/window.rs:102
+#: src/prefs/window.rs:103
 msgid "Start MarkShot in the background when you log in"
 msgstr ""
 
-#: src/prefs/window.rs:107
+#: src/prefs/window.rs:108
 msgid "Run in Background"
 msgstr ""
 
-#: src/prefs/window.rs:108
+#: src/prefs/window.rs:109
 msgid "Keep running after closing windows, so shortcuts respond instantly and copied images stay on the clipboard"
 msgstr ""
 
-#: src/prefs/window.rs:111
+#: src/prefs/window.rs:112
 msgid "Background"
 msgstr ""
 
-#: src/prefs/window.rs:117
+#: src/prefs/window.rs:118
 msgid "General"
 msgstr ""
 
-#: src/prefs/window.rs:129
+#: src/prefs/window.rs:130
 msgid "Delay"
 msgstr ""
 
-#: src/prefs/window.rs:130
+#: src/prefs/window.rs:131
 msgid "Seconds to wait before capturing, with a countdown (also in the top-bar menu)"
 msgstr ""
 
-#: src/prefs/window.rs:145
+#: src/prefs/window.rs:146
 msgid "Include Pointer"
 msgstr ""
 
-#: src/prefs/window.rs:146
+#: src/prefs/window.rs:147
 msgid "Draw the mouse pointer into screenshots"
 msgstr ""
 
-#: src/prefs/window.rs:163
+#: src/prefs/window.rs:164
 msgid "Text Recognition"
 msgstr ""
 
-#: src/prefs/window.rs:166
+#: src/prefs/window.rs:167
 msgid "Install tesseract-ocr to copy the text in a selection (Ctrl+T)."
 msgstr ""
 
-#: src/prefs/window.rs:171
+#: src/prefs/window.rs:172
 msgid "Copy Text (Ctrl+T) reads the text in a selection with tesseract."
 msgstr ""
 
-#: src/prefs/window.rs:175
+#: src/prefs/window.rs:176
 msgid "Languages (for example eng+deu)"
 msgstr ""
 
-#: src/prefs/window.rs:191
+#: src/prefs/window.rs:192
 msgid "Region Selection"
 msgstr ""
 
-#: src/prefs/window.rs:196
+#: src/prefs/window.rs:197
 msgid "Show Magnifier"
 msgstr ""
 
-#: src/prefs/window.rs:197
+#: src/prefs/window.rs:198
 msgid "Zoom in on the pixels under the pointer while selecting (Space toggles it)"
 msgstr ""
 
-#: src/prefs/window.rs:202
+#: src/prefs/window.rs:203
 msgid "Remember Last Region"
 msgstr ""
 
-#: src/prefs/window.rs:203
+#: src/prefs/window.rs:204
 msgid "Start with the previously captured area selected"
 msgstr ""
 
-#: src/prefs/window.rs:210
+#: src/prefs/window.rs:211
 msgid "After Capture"
 msgstr ""
 
-#: src/prefs/window.rs:215
+#: src/prefs/window.rs:216
 msgid "Copy to Clipboard"
 msgstr ""
 
-#: src/prefs/window.rs:216
+#: src/prefs/window.rs:217
 msgid "Also copy every capture to the clipboard (Quick Copy always does)"
 msgstr ""
 
-#: src/prefs/window.rs:221
+#: src/prefs/window.rs:222
 msgid "Show Notification"
 msgstr ""
 
-#: src/prefs/window.rs:222
+#: src/prefs/window.rs:223
 msgid "Notify after saving, with Open and Show in Folder"
 msgstr ""
 
-#: src/prefs/window.rs:229
+#: src/prefs/window.rs:230
 msgid "Saving"
 msgstr ""
 
-#: src/prefs/window.rs:230
+#: src/prefs/window.rs:231
 msgid "Quick Copy never saves a file."
 msgstr ""
 
-#: src/prefs/window.rs:235
+#: src/prefs/window.rs:236
 msgid "Save Automatically"
 msgstr ""
 
-#: src/prefs/window.rs:236
+#: src/prefs/window.rs:237
 msgid "Save every capture to the screenshots folder"
 msgstr ""
 
-#: src/prefs/window.rs:249
+#: src/prefs/window.rs:251
 msgid "WebP (lossless)"
 msgstr ""
 
-#: src/prefs/window.rs:254
+#: src/prefs/window.rs:256
 msgid "Format"
 msgstr ""
 
-#: src/prefs/window.rs:255
+#: src/prefs/window.rs:257
 msgid "PNG and WebP keep every pixel; JPEG makes smaller files"
 msgstr ""
 
-#: src/prefs/window.rs:283
+#: src/prefs/window.rs:285
 msgid "JPEG Quality"
 msgstr ""
 
-#: src/prefs/window.rs:284
+#: src/prefs/window.rs:286
 msgid "Higher looks better and makes larger files"
 msgstr ""
 
-#: src/prefs/window.rs:300
+#: src/prefs/window.rs:302
 msgid "Screenshots Folder"
 msgstr ""
 
-#: src/prefs/window.rs:322
+#: src/prefs/window.rs:324
 msgid "Choose Folder"
 msgstr ""
 
-#: src/prefs/window.rs:331
+#: src/prefs/window.rs:333
 msgid "Choose Screenshots Folder"
 msgstr ""
 
-#: src/prefs/window.rs:355
+#: src/prefs/window.rs:358
+msgid "Run After Saving (%f is the file)"
+msgstr ""
+
+#: src/prefs/window.rs:360
+msgid "A command run with each saved screenshot, e.g. an upload script. The first line it prints, such as a link, is shown in a notification."
+msgstr ""
+
+#: src/prefs/window.rs:374
 msgid "Filename Template"
 msgstr ""
 

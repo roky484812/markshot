@@ -126,6 +126,19 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
             .build()
     };
 
+    // Links from the after-save command's output.
+    let open_uri = gio::ActionEntry::builder("open-uri")
+        .parameter_type(Some(&String::static_variant_type()))
+        .activate(|_, _, param| {
+            if let Some(uri) = param.and_then(|p| p.get::<String>())
+                && let Err(err) =
+                    gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE)
+            {
+                eprintln!("markshot: could not open {uri}: {err}");
+            }
+        })
+        .build();
+
     let open_file = gio::ActionEntry::builder("open-file")
         .parameter_type(Some(&String::static_variant_type()))
         .activate(|_, _, param| {
@@ -208,6 +221,7 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
 
     app.add_action_entries([
         capture,
+        open_uri,
         open_file,
         show_in_folder,
         launcher,

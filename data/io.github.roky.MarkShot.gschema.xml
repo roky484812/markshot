@@ -63,6 +63,11 @@
       <summary>Recent captures</summary>
       <description>The last saved screenshots, newest first (listed in the top-bar menu).</description>
     </key>
+    <key name="after-save-command" type="s">
+      <default>''</default>
+      <summary>Command to run after saving</summary>
+      <description>Run with each saved screenshot, e.g. an upload script. %f is the file's path (added at the end when missing). The first line it prints is shown in a notification. Empty runs nothing.</description>
+    </key>
     <key name="ocr-languages" type="s">
       <default>'eng'</default>
       <summary>Text recognition languages</summary>

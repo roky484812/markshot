@@ -17,6 +17,7 @@ pub const IMAGE_FORMAT: &str = "image-format";
 pub const JPEG_QUALITY: &str = "jpeg-quality";
 pub const RECENT_CAPTURES: &str = "recent-captures";
 pub const OCR_LANGUAGES: &str = "ocr-languages";
+pub const AFTER_SAVE_COMMAND: &str = "after-save-command";
 pub const COPY_TO_CLIPBOARD: &str = "copy-to-clipboard";
 pub const SHOW_NOTIFICATION: &str = "show-notification";
 pub const SHOW_MAGNIFIER: &str = "show-magnifier";

@@ -121,6 +121,13 @@ template and the format: PNG, JPEG (with a quality setting) or lossless WebP.
 The clipboard always gets PNG. The top-bar menu lists the last five saved
 screenshots under **Recent Screenshots**.
 
+**Run After Saving** (same page) runs a command with every saved screenshot,
+for example an upload script: `~/bin/upload %f`. `%f` becomes the file's path
+as one argument (it's added at the end if missing); no shell is involved, so
+use `sh -c '…'` for pipes. The first line the command prints is shown in a
+notification, with an **Open** button when it's a link. Failures are
+reported with the command's last error line.
+
 ## Window capture
 
 Wayland doesn't let apps see where windows are, so how MarkShot finds them
