@@ -16,6 +16,9 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.roky.MarkShot.desktop</launchable>
+  <url type="homepage">https://github.com/roky484812/markshot</url>
+  <url type="bugtracker">https://github.com/roky484812/markshot/issues</url>
+  <url type="vcs-browser">https://github.com/roky484812/markshot</url>
   <categories>
     <category>Utility</category>
   </categories>

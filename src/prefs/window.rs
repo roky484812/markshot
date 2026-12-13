@@ -1,6 +1,7 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
+use crate::i18n::{N_, tr};
 use crate::output::save::Format;
 use crate::output::{self, filename};
 use crate::settings::{
@@ -26,7 +27,7 @@ pub fn present(app: &adw::Application, settings: &gio::Settings) {
 
 fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWindow {
     let tray_banner = adw::Banner::builder()
-        .title("The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again.")
+        .title(tr("The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again."))
         .revealed(false)
         .build();
 
@@ -54,11 +55,11 @@ fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWi
         )
         .build();
     let menu = gio::Menu::new();
-    menu.append(Some("About MarkShot"), Some("app.about"));
+    menu.append(Some(tr("About MarkShot").as_str()), Some("app.about"));
     header.pack_end(
         &gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
-            .tooltip_text("Main Menu")
+            .tooltip_text(tr("Main Menu"))
             .menu_model(&menu)
             .primary(true)
             .build(),
@@ -71,7 +72,7 @@ fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWi
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("MarkShot Preferences")
+        .title(tr("MarkShot Preferences"))
         .default_width(560)
         .default_height(560)
         .content(&content)
@@ -86,30 +87,34 @@ fn general_page(settings: &gio::Settings) -> adw::PreferencesPage {
     let show_tray = switch_row(
         settings,
         SHOW_TRAY_ICON,
-        "Show in Top Bar",
-        "Show the MarkShot icon with the capture menu in the top bar",
+        tr("Show in Top Bar").as_str(),
+        tr("Show the MarkShot icon with the capture menu in the top bar").as_str(),
     );
-    let top_bar = adw::PreferencesGroup::builder().title("Top Bar").build();
+    let top_bar = adw::PreferencesGroup::builder()
+        .title(tr("Top Bar"))
+        .build();
     top_bar.add(&show_tray);
 
     let start_on_login = switch_row(
         settings,
         START_ON_LOGIN,
-        "Start on Login",
-        "Start MarkShot in the background when you log in",
+        tr("Start on Login").as_str(),
+        tr("Start MarkShot in the background when you log in").as_str(),
     );
     let run_in_background = switch_row(
         settings,
         RUN_IN_BACKGROUND,
-        "Run in Background",
-        "Keep running after closing windows, so shortcuts respond instantly and copied images stay on the clipboard",
+        tr("Run in Background").as_str(),
+        tr("Keep running after closing windows, so shortcuts respond instantly and copied images stay on the clipboard").as_str(),
     );
-    let background = adw::PreferencesGroup::builder().title("Background").build();
+    let background = adw::PreferencesGroup::builder()
+        .title(tr("Background"))
+        .build();
     background.add(&start_on_login);
     background.add(&run_in_background);
 
     let page = adw::PreferencesPage::builder()
-        .title("General")
+        .title(tr("General"))
         .icon_name("preferences-system-symbolic")
         .build();
     page.add(&top_bar);
@@ -121,24 +126,28 @@ fn general_page(settings: &gio::Settings) -> adw::PreferencesPage {
 
 fn capture_page(settings: &gio::Settings) -> adw::PreferencesPage {
     let delay = adw::SpinRow::builder()
-        .title("Delay")
-        .subtitle("Seconds to wait before capturing, with a countdown (also in the top-bar menu)")
+        .title(tr("Delay"))
+        .subtitle(tr(
+            "Seconds to wait before capturing, with a countdown (also in the top-bar menu)",
+        ))
         .adjustment(&gtk::Adjustment::new(0.0, 0.0, 60.0, 1.0, 5.0, 0.0))
         .numeric(true)
         .build();
     settings.bind(CAPTURE_DELAY, &delay, "value").build();
 
-    let group = adw::PreferencesGroup::builder().title("Capture").build();
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Capture"))
+        .build();
     group.add(&delay);
     group.add(&switch_row(
         settings,
         INCLUDE_POINTER,
-        "Include Pointer",
-        "Draw the mouse pointer into screenshots",
+        tr("Include Pointer").as_str(),
+        tr("Draw the mouse pointer into screenshots").as_str(),
     ));
 
     let page = adw::PreferencesPage::builder()
-        .title("Capture")
+        .title(tr("Capture"))
         .icon_name("camera-photo-symbolic")
         .build();
     page.add(&group);
@@ -149,52 +158,52 @@ fn capture_page(settings: &gio::Settings) -> adw::PreferencesPage {
 
 fn region_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("Region Selection")
+        .title(tr("Region Selection"))
         .build();
     group.add(&switch_row(
         settings,
         SHOW_MAGNIFIER,
-        "Show Magnifier",
-        "Zoom in on the pixels under the pointer while selecting (Space toggles it)",
+        tr("Show Magnifier").as_str(),
+        tr("Zoom in on the pixels under the pointer while selecting (Space toggles it)").as_str(),
     ));
     group.add(&switch_row(
         settings,
         REMEMBER_LAST_REGION,
-        "Remember Last Region",
-        "Start with the previously captured area selected",
+        tr("Remember Last Region").as_str(),
+        tr("Start with the previously captured area selected").as_str(),
     ));
     group
 }
 
 fn after_capture_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("After Capture")
+        .title(tr("After Capture"))
         .build();
     group.add(&switch_row(
         settings,
         COPY_TO_CLIPBOARD,
-        "Copy to Clipboard",
-        "Also copy every capture to the clipboard (Quick Copy always does)",
+        tr("Copy to Clipboard").as_str(),
+        tr("Also copy every capture to the clipboard (Quick Copy always does)").as_str(),
     ));
     group.add(&switch_row(
         settings,
         SHOW_NOTIFICATION,
-        "Show Notification",
-        "Notify after saving, with Open and Show in Folder",
+        tr("Show Notification").as_str(),
+        tr("Notify after saving, with Open and Show in Folder").as_str(),
     ));
     group
 }
 
 fn saving_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("Saving")
-        .description("Quick Copy never saves a file.")
+        .title(tr("Saving"))
+        .description(tr("Quick Copy never saves a file."))
         .build();
     group.add(&switch_row(
         settings,
         AUTO_SAVE,
-        "Save Automatically",
-        "Save every capture to the screenshots folder",
+        tr("Save Automatically").as_str(),
+        tr("Save every capture to the screenshots folder").as_str(),
     ));
     group.add(&folder_row(settings));
     group.add(&template_row(settings));
@@ -207,14 +216,21 @@ fn saving_group(settings: &gio::Settings) -> adw::PreferencesGroup {
 const FORMATS: [(&str, &str); 3] = [
     ("png", "PNG"),
     ("jpeg", "JPEG"),
-    ("webp", "WebP (lossless)"),
+    ("webp", N_("WebP (lossless)")),
 ];
 
 fn format_row(settings: &gio::Settings) -> adw::ComboRow {
     let row = adw::ComboRow::builder()
-        .title("Format")
-        .subtitle("PNG and WebP keep every pixel; JPEG makes smaller files")
-        .model(&gtk::StringList::new(&FORMATS.map(|(_, label)| label)))
+        .title(tr("Format"))
+        .subtitle(tr(
+            "PNG and WebP keep every pixel; JPEG makes smaller files",
+        ))
+        .model(&gtk::StringList::new(
+            &FORMATS
+                .map(|(_, label)| tr(label))
+                .each_ref()
+                .map(String::as_str),
+        ))
         .build();
     settings
         .bind(IMAGE_FORMAT, &row, "selected")
@@ -234,8 +250,8 @@ fn format_row(settings: &gio::Settings) -> adw::ComboRow {
 /// JPEG quality; only shown while the format is JPEG.
 fn quality_row(settings: &gio::Settings) -> adw::SpinRow {
     let row = adw::SpinRow::builder()
-        .title("JPEG Quality")
-        .subtitle("Higher looks better and makes larger files")
+        .title(tr("JPEG Quality"))
+        .subtitle(tr("Higher looks better and makes larger files"))
         .adjustment(&gtk::Adjustment::new(90.0, 50.0, 100.0, 1.0, 5.0, 0.0))
         .numeric(true)
         .build();
@@ -251,7 +267,7 @@ fn quality_row(settings: &gio::Settings) -> adw::SpinRow {
 /// Shows the screenshots folder, with a button to choose another one.
 fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .title("Screenshots Folder")
+        .title(tr("Screenshots Folder"))
         .subtitle_selectable(true)
         .build();
     let update_subtitle = glib::clone!(
@@ -273,7 +289,7 @@ fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
 
     let choose = gtk::Button::builder()
         .icon_name("folder-open-symbolic")
-        .tooltip_text("Choose Folder")
+        .tooltip_text(tr("Choose Folder"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
@@ -282,7 +298,7 @@ fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
         settings,
         move |button| {
             let dialog = gtk::FileDialog::builder()
-                .title("Choose Screenshots Folder")
+                .title(tr("Choose Screenshots Folder"))
                 .modal(true)
                 .initial_folder(&gio::File::for_path(output::save_dir(&settings)))
                 .build();
@@ -306,7 +322,7 @@ fn folder_row(settings: &gio::Settings) -> adw::ActionRow {
 /// Filename template entry with a live example underneath.
 fn template_row(settings: &gio::Settings) -> adw::EntryRow {
     let row = adw::EntryRow::builder()
-        .title("Filename Template")
+        .title(tr("Filename Template"))
         .show_apply_button(true)
         .build();
     row.set_text(&settings.string(FILENAME_TEMPLATE));

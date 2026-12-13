@@ -28,7 +28,7 @@ pub fn find(accel: &str, settings: &gio::Settings, own_key: &str) -> Vec<String>
 
     for action in ACTIONS.iter().filter(|a| a.key != own_key) {
         if same(settings.string(action.key).as_str()) {
-            found.push(format!("MarkShot: {}", action.label));
+            found.push(format!("MarkShot: {}", crate::i18n::tr(action.label)));
         }
     }
 
@@ -68,7 +68,10 @@ pub fn find(accel: &str, settings: &gio::Settings, own_key: &str) -> Vec<String>
             }
             let entry = gio::Settings::with_path(CUSTOM, &path);
             if same(entry.string("binding").as_str()) {
-                found.push(format!("Custom shortcut: {}", entry.string("name")));
+                found.push(crate::i18n::fill(
+                    &crate::i18n::tr("Custom shortcut: {}"),
+                    &[&entry.string("name")],
+                ));
             }
         }
     }

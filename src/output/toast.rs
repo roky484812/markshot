@@ -8,6 +8,7 @@
 //! - the pointer event it gets when it appears says where the pointer is, for
 //!   "Include pointer".
 
+use crate::i18n::tr;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -26,7 +27,7 @@ pub struct Toast {
 impl Toast {
     pub fn show(app: &adw::Application) -> Self {
         let icon = gtk::Image::from_icon_name("camera-photo-symbolic");
-        let label = gtk::Label::new(Some("Capturing…"));
+        let label = gtk::Label::new(Some(tr("Capturing…").as_str()));
         let pill = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(10)

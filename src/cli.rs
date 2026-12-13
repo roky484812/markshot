@@ -5,6 +5,7 @@
 //! forwards that command to the running instance as a GAction, so shortcuts
 //! like `markshot --copy-region` reach the resident service instantly.
 
+use crate::i18n::N_;
 use clap::{ArgGroup, Parser};
 
 /// What to capture.
@@ -49,11 +50,11 @@ impl CaptureMode {
     /// Human-readable name, as shown in menus.
     pub fn label(self) -> &'static str {
         match self {
-            CaptureMode::Region => "Rectangular Region",
-            CaptureMode::Screen => "All Screens",
-            CaptureMode::Monitor => "Current Screen",
-            CaptureMode::Window => "Window Under Cursor",
-            CaptureMode::ActiveWindow => "Active Window",
+            CaptureMode::Region => N_("Rectangular Region"),
+            CaptureMode::Screen => N_("All Screens"),
+            CaptureMode::Monitor => N_("Current Screen"),
+            CaptureMode::Window => N_("Window Under Cursor"),
+            CaptureMode::ActiveWindow => N_("Active Window"),
         }
     }
 }

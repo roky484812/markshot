@@ -5,6 +5,7 @@
 //! Coordinates are in whatever space the caller works in. The overlay uses
 //! global logical desktop coordinates and the renderer applies a transform.
 
+use crate::i18n::N_;
 use gtk::gdk;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -105,16 +106,16 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => "Select",
-            Tool::Pen => "Pen",
-            Tool::Highlighter => "Highlighter",
-            Tool::Line => "Line",
-            Tool::Arrow => "Arrow",
-            Tool::Rectangle => "Rectangle",
-            Tool::Ellipse => "Ellipse",
-            Tool::Text => "Text",
-            Tool::Number => "Numbered Marker",
-            Tool::Pixelate => "Pixelate",
+            Tool::Select => N_("Select"),
+            Tool::Pen => N_("Pen"),
+            Tool::Highlighter => N_("Highlighter"),
+            Tool::Line => N_("Line"),
+            Tool::Arrow => N_("Arrow"),
+            Tool::Rectangle => N_("Rectangle"),
+            Tool::Ellipse => N_("Ellipse"),
+            Tool::Text => N_("Text"),
+            Tool::Number => N_("Numbered Marker"),
+            Tool::Pixelate => N_("Pixelate"),
         }
     }
 

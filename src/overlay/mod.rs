@@ -29,6 +29,7 @@ use crate::annotate::model::{Annotation, Bounds, Document, Point, Shape, Style, 
 use crate::annotate::render::{self, Background};
 use crate::annotate::{self};
 use crate::capture::{self, geometry, geometry::Rect, pointer::Cursor};
+use crate::i18n::tr;
 use crate::output::clipboard;
 use crate::settings::{
     self, CAPTURE_DELAY, COPY_TO_CLIPBOARD, INCLUDE_POINTER, LAST_REGION, LAUNCHER_MODE,
@@ -550,11 +551,11 @@ fn build_screen(shared: &Shared, index: usize, monitor: &gdk::Monitor) -> Screen
 
     let hint = gtk::Label::builder()
         .label(if copy_mode {
-            "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
+            tr("Select an area to copy  ·  Enter to copy  ·  Esc to cancel")
         } else if launcher {
-            "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
+            tr("Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close")
         } else {
-            "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
+            tr("Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel")
         })
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)

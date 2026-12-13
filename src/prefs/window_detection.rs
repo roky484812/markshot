@@ -9,6 +9,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::capture::windows::{self, HELPER_UUID, Source};
+use crate::i18n::{fill, tr};
 
 const SHELL_BUS: &str = "org.gnome.Shell.Extensions";
 const SHELL_PATH: &str = "/org/gnome/Shell/Extensions";
@@ -30,7 +31,7 @@ enum Helper {
 
 pub fn group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("Window Capture")
+        .title(tr("Window Capture"))
         .build();
     match windows::source() {
         Source::X11 => group.set_description(Some(
@@ -52,8 +53,8 @@ fn helper_row() -> adw::ActionRow {
         .sensitive(false)
         .build();
     let row = adw::ActionRow::builder()
-        .title("Window Detection")
-        .subtitle("Checking…")
+        .title(tr("Window Detection"))
+        .subtitle(tr("Checking…"))
         .activatable_widget(&switch)
         .build();
     row.add_suffix(&switch);
@@ -104,7 +105,10 @@ fn describe(state: &Helper) -> String {
         Helper::Off => "Turn on the MarkShot Helper extension so MarkShot can find windows. \
                         Without it, window capture uses GNOME's own screenshot tool."
             .into(),
-        Helper::Broken(why) => format!("The MarkShot Helper extension isn't working: {why}"),
+        Helper::Broken(why) => fill(
+            &tr("The MarkShot Helper extension isn't working: {}"),
+            &[why],
+        ),
         Helper::NotFound => "GNOME hasn't found the MarkShot Helper extension yet: log out and \
                              back in once after installing MarkShot."
             .into(),
@@ -135,10 +139,10 @@ async fn helper_state() -> Helper {
     // 6 initialized (never enabled), 7 deactivating, 8 activating.
     match state {
         2 | 6 | 7 => Helper::Off,
-        3 => Helper::Broken(error.unwrap_or_else(|| "it failed to start".into())),
-        4 => Helper::Broken("it doesn't support this GNOME version".into()),
+        3 => Helper::Broken(error.unwrap_or_else(|| tr("it failed to start"))),
+        4 => Helper::Broken(tr("it doesn't support this GNOME version")),
         // Active (or starting) but not answering.
-        _ => Helper::Broken(error.unwrap_or_else(|| "it doesn't answer".into())),
+        _ => Helper::Broken(error.unwrap_or_else(|| tr("it doesn't answer"))),
     }
 }
 

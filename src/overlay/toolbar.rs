@@ -7,6 +7,7 @@ use adw::prelude::*;
 use gtk::gdk;
 
 use crate::annotate::model::{PALETTE, Style, Tool, WIDTHS};
+use crate::i18n::{fill, tr};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ToolbarEvent {
@@ -58,7 +59,7 @@ impl Toolbar {
         for tool in Tool::ALL {
             let button = gtk::ToggleButton::builder()
                 .icon_name(tool.icon_name())
-                .tooltip_text(format!("{} ({})", tool.label(), tool.key()))
+                .tooltip_text(format!("{} ({})", tr(tool.label()), tool.key()))
                 .focusable(false)
                 .focus_on_click(false)
                 .css_classes(["flat"])
@@ -84,7 +85,7 @@ impl Toolbar {
         let swatch = color_swatch(Rc::clone(&color), 18);
         let style_button = gtk::MenuButton::builder()
             .child(&swatch)
-            .tooltip_text("Colour and width")
+            .tooltip_text(tr("Colour and width"))
             .focusable(false)
             .focus_on_click(false)
             .css_classes(["flat"])
@@ -124,7 +125,7 @@ impl Toolbar {
         for width in WIDTHS {
             let button = gtk::ToggleButton::builder()
                 .child(&width_sample(width))
-                .tooltip_text(format!("Width {width} px"))
+                .tooltip_text(fill(&tr("Width {} px"), &[&width.to_string()]))
                 .focusable(false)
                 .css_classes(["flat"])
                 .build();
@@ -159,10 +160,14 @@ impl Toolbar {
             root.append(&button);
             button
         };
-        let undo = action("edit-undo-symbolic", "Undo (Ctrl+Z)", ToolbarEvent::Undo);
+        let undo = action(
+            "edit-undo-symbolic",
+            tr("Undo (Ctrl+Z)").as_str(),
+            ToolbarEvent::Undo,
+        );
         let redo = action(
             "edit-redo-symbolic",
-            "Redo (Ctrl+Shift+Z)",
+            tr("Redo (Ctrl+Shift+Z)").as_str(),
             ToolbarEvent::Redo,
         );
 

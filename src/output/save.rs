@@ -11,6 +11,7 @@ use image::codecs::webp::WebPEncoder;
 use image::{ImageEncoder, RgbaImage};
 
 use super::filename::{self, Timestamp};
+use crate::i18n::{fill, tr};
 use crate::settings::{IMAGE_FORMAT, JPEG_QUALITY};
 
 /// The file format captures are saved in (`image-format`).
@@ -101,7 +102,7 @@ pub fn save(
         let mut writer = BufWriter::new(file);
         encode(image, format, &mut writer).map_err(|e| match e {
             image::ImageError::IoError(e) => explain(&e, dir),
-            e => format!("the image couldn't be encoded ({e})"),
+            e => fill(&tr("the image couldn't be encoded ({})"), &[&e.to_string()]),
         })?;
         writer.flush().map_err(|e| explain(&e, dir))?;
         std::fs::rename(&partial, &path).map_err(|e| explain(&e, dir))
@@ -113,27 +114,26 @@ pub fn save(
     result.map(|()| path)
 }
 
-/// Say in plain words why writing into `dir` failed.
+/// Say in plain words why writing into `dir` failed: the reason first (it
+/// may be all a notification shows), the folder last.
 fn explain(err: &std::io::Error, dir: &Path) -> String {
     use std::io::ErrorKind;
-    let dir = dir.display();
-    match err.kind() {
+    let reason = match err.kind() {
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
-            format!("the disk is full. Free some space or choose another folder than {dir}.")
+            tr("the disk is full. Free some space or choose another folder in Preferences.")
         }
         ErrorKind::PermissionDenied => {
-            format!(
-                "MarkShot isn't allowed to write to {dir}. Choose another folder in Preferences."
-            )
+            tr("MarkShot isn't allowed to write there. Choose another folder in Preferences.")
         }
         ErrorKind::ReadOnlyFilesystem => {
-            format!("{dir} is on a read-only drive. Choose another folder in Preferences.")
+            tr("the drive is read-only. Choose another folder in Preferences.")
         }
         ErrorKind::NotADirectory => {
-            format!("{dir} isn't a folder. Choose another folder in Preferences.")
+            tr("part of the folder's path is a file. Choose another folder in Preferences.")
         }
-        _ => format!("writing to {dir} failed ({err})."),
-    }
+        _ => fill(&tr("writing failed ({})."), &[&err.to_string()]),
+    };
+    fill(&tr("{} Folder: {}"), &[&reason, &dir.display().to_string()])
 }
 
 #[cfg(test)]

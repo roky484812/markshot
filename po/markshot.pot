@@ -1,0 +1,618 @@
+# Translations template for MarkShot.
+# This file is distributed under the same licence as MarkShot (MIT).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: markshot\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/annotate/model.rs:109
+msgid "Select"
+msgstr ""
+
+#: src/annotate/model.rs:110
+msgid "Pen"
+msgstr ""
+
+#: src/annotate/model.rs:111
+msgid "Highlighter"
+msgstr ""
+
+#: src/annotate/model.rs:112
+msgid "Line"
+msgstr ""
+
+#: src/annotate/model.rs:113
+msgid "Arrow"
+msgstr ""
+
+#: src/annotate/model.rs:114
+msgid "Rectangle"
+msgstr ""
+
+#: src/annotate/model.rs:115
+msgid "Ellipse"
+msgstr ""
+
+#: src/annotate/model.rs:116
+msgid "Text"
+msgstr ""
+
+#: src/annotate/model.rs:117
+msgid "Numbered Marker"
+msgstr ""
+
+#: src/annotate/model.rs:118
+msgid "Pixelate"
+msgstr ""
+
+#: src/capture/mod.rs:46
+msgid "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again."
+msgstr ""
+
+#: src/capture/mod.rs:49
+msgid "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in."
+msgstr ""
+
+#: src/capture/mod.rs:53
+#, no-c-format
+msgid "The screenshot service failed: {}"
+msgstr ""
+
+#: src/capture/mod.rs:56
+#, no-c-format
+msgid "Could not read the screenshot: {}"
+msgstr ""
+
+#: src/capture/mod.rs:59
+#, no-c-format
+msgid "Could not save the screenshot: {}"
+msgstr ""
+
+#: src/capture/mod.rs:391
+msgid "Couldn't save the screenshot"
+msgstr ""
+
+#: src/capture/mod.rs:402
+msgid "Saved and copied to clipboard"
+msgstr ""
+
+#: src/capture/mod.rs:403 src/output/notify.rs:24
+msgid "Screenshot saved"
+msgstr ""
+
+#: src/capture/mod.rs:404
+msgid "Copied to clipboard"
+msgstr ""
+
+#: src/capture/mod.rs:407
+msgid "Couldn't copy: MarkShot didn't get focus"
+msgstr ""
+
+#: src/capture/mod.rs:409
+msgid "Done"
+msgstr ""
+
+#: src/cli.rs:53
+msgid "Rectangular Region"
+msgstr ""
+
+#: src/cli.rs:54
+msgid "All Screens"
+msgstr ""
+
+#: src/cli.rs:55
+msgid "Current Screen"
+msgstr ""
+
+#: src/cli.rs:56
+msgid "Window Under Cursor"
+msgstr ""
+
+#: src/cli.rs:57
+msgid "Active Window"
+msgstr ""
+
+#: src/i18n.rs:3 src/i18n.rs:4
+msgid "…"
+msgstr ""
+
+#: src/output/notify.rs:18
+msgid "Also copied to the clipboard."
+msgstr ""
+
+#: src/output/notify.rs:28
+msgid "Open"
+msgstr ""
+
+#: src/output/notify.rs:30
+msgid "Show in Folder"
+msgstr ""
+
+#: src/output/notify.rs:39
+msgid "Screenshot failed"
+msgstr ""
+
+#: src/output/notify.rs:43
+msgid "Try Again"
+msgstr ""
+
+#: src/output/save.rs:105
+#, no-c-format
+msgid "the image couldn't be encoded ({})"
+msgstr ""
+
+#: src/output/save.rs:123
+msgid "the disk is full. Free some space or choose another folder in Preferences."
+msgstr ""
+
+#: src/output/save.rs:126
+msgid "MarkShot isn't allowed to write there. Choose another folder in Preferences."
+msgstr ""
+
+#: src/output/save.rs:129
+msgid "the drive is read-only. Choose another folder in Preferences."
+msgstr ""
+
+#: src/output/save.rs:132
+msgid "part of the folder's path is a file. Choose another folder in Preferences."
+msgstr ""
+
+#: src/output/save.rs:134
+#, no-c-format
+msgid "writing failed ({})."
+msgstr ""
+
+#: src/output/save.rs:136
+#, no-c-format
+msgid "{} Folder: {}"
+msgstr ""
+
+#: src/output/toast.rs:30
+msgid "Capturing…"
+msgstr ""
+
+#: src/overlay/action_bar.rs:52 src/overlay/launcher_bar.rs:203 src/overlay/launcher_bar.rs:286 src/prefs/window.rs:139 src/prefs/window.rs:150
+msgid "Capture"
+msgstr ""
+
+#: src/overlay/action_bar.rs:54
+msgid "Capture the selection"
+msgstr ""
+
+#: src/overlay/action_bar.rs:56
+msgid "Capture the selection (Enter)"
+msgstr ""
+
+#: src/overlay/action_bar.rs:62 src/overlay/launcher_bar.rs:220
+msgid "Copy"
+msgstr ""
+
+#: src/overlay/action_bar.rs:63 src/overlay/launcher_bar.rs:223
+msgid "Copy to the clipboard without saving (Ctrl+C)"
+msgstr ""
+
+#: src/overlay/action_bar.rs:69
+msgid "Cancel (Esc)"
+msgstr ""
+
+#: src/overlay/countdown.rs:29
+msgid "Capturing in"
+msgstr ""
+
+#: src/overlay/countdown.rs:33 src/prefs/shortcuts.rs:165
+msgid "Cancel"
+msgstr ""
+
+#: src/overlay/countdown.rs:51
+msgid "MarkShot: Delay"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:110
+msgid "Region"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:111
+msgid "Drag to select an area (Alt+R)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:116
+msgid "Screen"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:117
+msgid "Click a screen to capture it (Alt+S)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:123
+msgid "Window"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:125
+msgid "Click a window to capture it (Alt+W)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:127
+msgid "Pick a window with the desktop's screenshot tool (Alt+W)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:137
+msgid "Pointer"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:140
+msgid "Include the mouse pointer (Alt+P)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:176
+msgid "Close (Esc)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:207
+msgid "Capture and save (Enter)"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:288
+#, no-c-format
+msgid "Capture in {} s"
+msgstr ""
+
+#: src/overlay/mod.rs:554
+msgid "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
+msgstr ""
+
+#: src/overlay/mod.rs:556
+msgid "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
+msgstr ""
+
+#: src/overlay/mod.rs:558
+msgid "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
+msgstr ""
+
+#: src/overlay/toolbar.rs:88
+msgid "Colour and width"
+msgstr ""
+
+#: src/overlay/toolbar.rs:128
+#, no-c-format
+msgid "Width {} px"
+msgstr ""
+
+#: src/overlay/toolbar.rs:165
+msgid "Undo (Ctrl+Z)"
+msgstr ""
+
+#: src/overlay/toolbar.rs:170
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr ""
+
+#: src/prefs/about.rs:16
+msgid "Capture, annotate and share screenshots"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:24
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:29
+msgid "Reset All"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:30
+msgid "Use MarkShot's default shortcuts"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:45
+msgid "Enable Shortcuts"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:46
+msgid "Register MarkShot's shortcuts with the desktop"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:61
+msgid "Shortcuts"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:73
+msgid "Use the Print Key"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:86
+msgid "Print Key"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:95
+msgid "Disabled"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:100
+msgid "Use the default shortcut"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:124
+#, no-c-format
+msgid "⚠ Also used by {}"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:160
+msgid "Press the new keys. Esc cancels, Backspace turns it off."
+msgstr ""
+
+#: src/prefs/shortcuts.rs:162
+#, no-c-format
+msgid "Shortcut for “{}”"
+msgstr ""
+
+#: src/prefs/shortcuts.rs:207
+msgid "Add Ctrl, Alt or Super to that key, so it doesn't get in the way of typing."
+msgstr ""
+
+#: src/prefs/window.rs:30
+msgid "The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again."
+msgstr ""
+
+#: src/prefs/window.rs:58 src/tray.rs:214
+msgid "About MarkShot"
+msgstr ""
+
+#: src/prefs/window.rs:62
+msgid "Main Menu"
+msgstr ""
+
+#: src/prefs/window.rs:75
+msgid "MarkShot Preferences"
+msgstr ""
+
+#: src/prefs/window.rs:90
+msgid "Show in Top Bar"
+msgstr ""
+
+#: src/prefs/window.rs:91
+msgid "Show the MarkShot icon with the capture menu in the top bar"
+msgstr ""
+
+#: src/prefs/window.rs:94
+msgid "Top Bar"
+msgstr ""
+
+#: src/prefs/window.rs:101
+msgid "Start on Login"
+msgstr ""
+
+#: src/prefs/window.rs:102
+msgid "Start MarkShot in the background when you log in"
+msgstr ""
+
+#: src/prefs/window.rs:107
+msgid "Run in Background"
+msgstr ""
+
+#: src/prefs/window.rs:108
+msgid "Keep running after closing windows, so shortcuts respond instantly and copied images stay on the clipboard"
+msgstr ""
+
+#: src/prefs/window.rs:111
+msgid "Background"
+msgstr ""
+
+#: src/prefs/window.rs:117
+msgid "General"
+msgstr ""
+
+#: src/prefs/window.rs:129
+msgid "Delay"
+msgstr ""
+
+#: src/prefs/window.rs:130
+msgid "Seconds to wait before capturing, with a countdown (also in the top-bar menu)"
+msgstr ""
+
+#: src/prefs/window.rs:145
+msgid "Include Pointer"
+msgstr ""
+
+#: src/prefs/window.rs:146
+msgid "Draw the mouse pointer into screenshots"
+msgstr ""
+
+#: src/prefs/window.rs:161
+msgid "Region Selection"
+msgstr ""
+
+#: src/prefs/window.rs:166
+msgid "Show Magnifier"
+msgstr ""
+
+#: src/prefs/window.rs:167
+msgid "Zoom in on the pixels under the pointer while selecting (Space toggles it)"
+msgstr ""
+
+#: src/prefs/window.rs:172
+msgid "Remember Last Region"
+msgstr ""
+
+#: src/prefs/window.rs:173
+msgid "Start with the previously captured area selected"
+msgstr ""
+
+#: src/prefs/window.rs:180
+msgid "After Capture"
+msgstr ""
+
+#: src/prefs/window.rs:185
+msgid "Copy to Clipboard"
+msgstr ""
+
+#: src/prefs/window.rs:186
+msgid "Also copy every capture to the clipboard (Quick Copy always does)"
+msgstr ""
+
+#: src/prefs/window.rs:191
+msgid "Show Notification"
+msgstr ""
+
+#: src/prefs/window.rs:192
+msgid "Notify after saving, with Open and Show in Folder"
+msgstr ""
+
+#: src/prefs/window.rs:199
+msgid "Saving"
+msgstr ""
+
+#: src/prefs/window.rs:200
+msgid "Quick Copy never saves a file."
+msgstr ""
+
+#: src/prefs/window.rs:205
+msgid "Save Automatically"
+msgstr ""
+
+#: src/prefs/window.rs:206
+msgid "Save every capture to the screenshots folder"
+msgstr ""
+
+#: src/prefs/window.rs:219
+msgid "WebP (lossless)"
+msgstr ""
+
+#: src/prefs/window.rs:224
+msgid "Format"
+msgstr ""
+
+#: src/prefs/window.rs:225
+msgid "PNG and WebP keep every pixel; JPEG makes smaller files"
+msgstr ""
+
+#: src/prefs/window.rs:253
+msgid "JPEG Quality"
+msgstr ""
+
+#: src/prefs/window.rs:254
+msgid "Higher looks better and makes larger files"
+msgstr ""
+
+#: src/prefs/window.rs:270
+msgid "Screenshots Folder"
+msgstr ""
+
+#: src/prefs/window.rs:292
+msgid "Choose Folder"
+msgstr ""
+
+#: src/prefs/window.rs:301
+msgid "Choose Screenshots Folder"
+msgstr ""
+
+#: src/prefs/window.rs:325
+msgid "Filename Template"
+msgstr ""
+
+#: src/prefs/window_detection.rs:34
+msgid "Window Capture"
+msgstr ""
+
+#: src/prefs/window_detection.rs:56
+msgid "Window Detection"
+msgstr ""
+
+#: src/prefs/window_detection.rs:57
+msgid "Checking…"
+msgstr ""
+
+#: src/prefs/window_detection.rs:109
+#, no-c-format
+msgid "The MarkShot Helper extension isn't working: {}"
+msgstr ""
+
+#: src/prefs/window_detection.rs:142
+msgid "it failed to start"
+msgstr ""
+
+#: src/prefs/window_detection.rs:143
+msgid "it doesn't support this GNOME version"
+msgstr ""
+
+#: src/prefs/window_detection.rs:145
+msgid "it doesn't answer"
+msgstr ""
+
+#: src/shortcuts/conflicts.rs:72
+#, no-c-format
+msgid "Custom shortcut: {}"
+msgstr ""
+
+#: src/shortcuts/mod.rs:47
+msgid "Open the Launcher"
+msgstr ""
+
+#: src/shortcuts/mod.rs:53
+msgid "Capture a Region"
+msgstr ""
+
+#: src/shortcuts/mod.rs:59
+msgid "Capture All Screens"
+msgstr ""
+
+#: src/shortcuts/mod.rs:65
+msgid "Capture the Active Window"
+msgstr ""
+
+#: src/shortcuts/mod.rs:71
+msgid "Copy a Region"
+msgstr ""
+
+#: src/shortcuts/mod.rs:77
+msgid "Copy the Current Screen"
+msgstr ""
+
+#: src/tray.rs:59
+msgid "No delay"
+msgstr ""
+
+#: src/tray.rs:97
+#, no-c-format
+msgid "Delay: {}"
+msgstr ""
+
+#: src/tray.rs:134
+msgid "Recent Screenshots"
+msgstr ""
+
+#: src/tray.rs:178
+msgid "Open MarkShot…"
+msgstr ""
+
+#: src/tray.rs:186
+msgid "Quick Copy"
+msgstr ""
+
+#: src/tray.rs:189
+msgid "Region to Clipboard"
+msgstr ""
+
+#: src/tray.rs:196
+msgid "Current Screen to Clipboard"
+msgstr ""
+
+#: src/tray.rs:210
+msgid "Open Screenshots Folder"
+msgstr ""
+
+#: src/tray.rs:213
+msgid "Preferences"
+msgstr ""
+
+#: src/tray.rs:215
+msgid "Quit MarkShot"
+msgstr ""
+
+#: src/tray.rs:61
+#, no-c-format
+msgid "{} second"
+msgid_plural "{} seconds"
+msgstr[0] ""
+msgstr[1] ""

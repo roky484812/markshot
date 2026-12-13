@@ -4,6 +4,7 @@
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use crate::i18n::{fill, tr};
 use crate::settings::{SHORTCUTS_ENABLED, TAKEOVER_PRINT_KEY};
 use crate::shortcuts::{self, ACTIONS, Action, Backend, accel::Accel, conflicts};
 
@@ -20,13 +21,13 @@ pub fn page(settings: &gio::Settings) -> adw::PreferencesPage {
         }
     };
     let group = adw::PreferencesGroup::builder()
-        .title("Keyboard Shortcuts")
+        .title(tr("Keyboard Shortcuts"))
         .description(description)
         .build();
 
     let reset_all = gtk::Button::builder()
-        .label("Reset All")
-        .tooltip_text("Use MarkShot's default shortcuts")
+        .label(tr("Reset All"))
+        .tooltip_text(tr("Use MarkShot's default shortcuts"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
@@ -41,8 +42,8 @@ pub fn page(settings: &gio::Settings) -> adw::PreferencesPage {
     group.set_header_suffix(Some(&reset_all));
 
     let enabled = adw::SwitchRow::builder()
-        .title("Enable Shortcuts")
-        .subtitle("Register MarkShot's shortcuts with the desktop")
+        .title(tr("Enable Shortcuts"))
+        .subtitle(tr("Register MarkShot's shortcuts with the desktop"))
         .build();
     settings.bind(SHORTCUTS_ENABLED, &enabled, "active").build();
     group.add(&enabled);
@@ -57,7 +58,7 @@ pub fn page(settings: &gio::Settings) -> adw::PreferencesPage {
     }
 
     let page = adw::PreferencesPage::builder()
-        .title("Shortcuts")
+        .title(tr("Shortcuts"))
         .icon_name("preferences-desktop-keyboard-shortcuts-symbolic")
         .build();
     page.add(&group);
@@ -69,7 +70,7 @@ pub fn page(settings: &gio::Settings) -> adw::PreferencesPage {
 
 fn print_key_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     let row = adw::SwitchRow::builder()
-        .title("Use the Print Key")
+        .title(tr("Use the Print Key"))
         .subtitle(
             "Print opens the MarkShot launcher, Shift+Print captures all screens and \
              Alt+Print the active window. \
@@ -81,7 +82,9 @@ fn print_key_group(settings: &gio::Settings) -> adw::PreferencesGroup {
         .bind(SHORTCUTS_ENABLED, &row, "sensitive")
         .get_only()
         .build();
-    let group = adw::PreferencesGroup::builder().title("Print Key").build();
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Print Key"))
+        .build();
     group.add(&row);
     group
 }
@@ -89,17 +92,17 @@ fn print_key_group(settings: &gio::Settings) -> adw::PreferencesGroup {
 /// A row showing one action's shortcut; clicking it records a new one.
 fn shortcut_row(settings: &gio::Settings, action: &'static Action) -> adw::ActionRow {
     let label = gtk::ShortcutLabel::builder()
-        .disabled_text("Disabled")
+        .disabled_text(tr("Disabled"))
         .valign(gtk::Align::Center)
         .build();
     let reset = gtk::Button::builder()
         .icon_name("edit-undo-symbolic")
-        .tooltip_text("Use the default shortcut")
+        .tooltip_text(tr("Use the default shortcut"))
         .valign(gtk::Align::Center)
         .css_classes(["flat", "circular"])
         .build();
     let row = adw::ActionRow::builder()
-        .title(action.label)
+        .title(tr(action.label))
         .activatable(true)
         .build();
     row.add_suffix(&label);
@@ -118,7 +121,7 @@ fn shortcut_row(settings: &gio::Settings, action: &'static Action) -> adw::Actio
             row.set_subtitle(&if others.is_empty() {
                 String::new()
             } else {
-                glib::markup_escape_text(&format!("⚠ Also used by {}", others.join(", ")))
+                glib::markup_escape_text(&fill(&tr("⚠ Also used by {}"), &[&others.join(", ")]))
                     .to_string()
             });
         }
@@ -154,12 +157,12 @@ fn shortcut_row(settings: &gio::Settings, action: &'static Action) -> adw::Actio
 
 /// Ask for a new shortcut for `action`.
 fn record(parent: &gtk::Widget, settings: &gio::Settings, action: &'static Action) {
-    const HINT: &str = "Press the new keys. Esc cancels, Backspace turns it off.";
+    let hint = tr("Press the new keys. Esc cancels, Backspace turns it off.");
     let dialog = adw::AlertDialog::builder()
-        .heading(format!("Shortcut for “{}”", action.label))
-        .body(HINT)
+        .heading(fill(&tr("Shortcut for “{}”"), &[&tr(action.label)]))
+        .body(hint.as_str())
         .build();
-    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("cancel", tr("Cancel").as_str());
     dialog.set_close_response("cancel");
 
     // MarkShot's own shortcuts would run instead of being recorded: pause
@@ -200,8 +203,8 @@ fn record(parent: &gtk::Widget, settings: &gio::Settings, action: &'static Actio
                     dialog.close();
                 }
                 _ => dialog.set_body(&format!(
-                    "Add Ctrl, Alt or Super to that key, so it doesn't get in the way of \
-                     typing.\n\n{HINT}"
+                    "{}\n\n{hint}",
+                    tr("Add Ctrl, Alt or Super to that key, so it doesn't get in the way of typing.")
                 )),
             }
             glib::Propagation::Stop

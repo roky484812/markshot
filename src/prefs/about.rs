@@ -3,6 +3,7 @@
 use adw::prelude::*;
 
 use crate::APP_ID;
+use crate::i18n::tr;
 
 const WEBSITE: &str = "https://github.com/roky484812/markshot";
 
@@ -12,7 +13,7 @@ pub fn present(app: &adw::Application) {
         .application_name("MarkShot")
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
-        .comments("Capture, annotate and share screenshots")
+        .comments(tr("Capture, annotate and share screenshots"))
         .developer_name("Hasanuzzaman Roky")
         .developers(["Hasanuzzaman Roky"])
         .copyright("© 2026 Hasanuzzaman Roky")

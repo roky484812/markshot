@@ -2,6 +2,7 @@
 //! button. It is deliberately small (not a full-screen overlay) so the desktop
 //! stays usable during the delay: open the menu or tooltip you want to capture.
 
+use crate::i18n::tr;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -25,11 +26,11 @@ pub async fn run(app: &adw::Application, seconds: u32) -> bool {
         .css_classes(["markshot-countdown-number"])
         .build();
     let caption = gtk::Label::builder()
-        .label("Capturing in")
+        .label(tr("Capturing in"))
         .css_classes(["dim-label"])
         .build();
     let cancel = gtk::Button::builder()
-        .label("Cancel")
+        .label(tr("Cancel"))
         .halign(gtk::Align::Center)
         .css_classes(["pill"])
         .build();
@@ -47,7 +48,7 @@ pub async fn run(app: &adw::Application, seconds: u32) -> bool {
 
     let window = gtk::Window::builder()
         .application(app)
-        .title("MarkShot: Delay")
+        .title(tr("MarkShot: Delay"))
         .decorated(false)
         .resizable(false)
         // Keep GTK's default "background" class: replacing it leaves the

@@ -1,0 +1,81 @@
+.TH MARKSHOT 1 "2026-12-13" "MarkShot" "User Commands"
+.SH NAME
+markshot \- capture, annotate and share screenshots
+.SH SYNOPSIS
+.B markshot
+[\fIACTION\fR] [\fB\-\-delay\fR \fISECONDS\fR]
+.SH DESCRIPTION
+MarkShot is a screenshot tool with a launcher opened by a keyboard
+shortcut, region, screen and window capture, markers drawn on the
+selection, and Quick Copy straight to the clipboard.
+.PP
+Without an action, MarkShot opens its Preferences. A background service
+(started at login) keeps a tray icon in the top bar and answers the
+global shortcuts; running \fBmarkshot\fR with an action while it runs
+hands the action to it.
+.PP
+Only one action can be given at a time.
+.SH ACTIONS
+.TP
+.B \-\-launcher
+Open the launcher: the frozen screen with Region, Screen and Window modes,
+the pointer and delay options, and Capture and Copy buttons.
+.TP
+.B \-\-region
+Select a rectangular region to capture. Markers can be drawn on it first.
+.TP
+.B \-\-screen
+Capture all screens.
+.TP
+.B \-\-monitor
+Capture the screen under the pointer.
+.TP
+.B \-\-window
+Capture the window under the pointer.
+.TP
+.B \-\-active\-window
+Capture the focused window.
+.TP
+.B \-\-copy\-region
+Select a region and copy it to the clipboard without saving a file.
+.TP
+.B \-\-copy\-screen
+Copy the screen under the pointer to the clipboard without saving a file.
+.TP
+.B \-\-preferences
+Open Preferences.
+.TP
+.B \-\-background
+Start the background service only (used at login).
+.TP
+.B \-\-reset\-shortcuts
+Remove MarkShot's keyboard shortcuts and restore GNOME's Print key.
+Run this before uninstalling.
+.TP
+.B \-\-quit
+Quit the running MarkShot instance.
+.SH OPTIONS
+.TP
+.BI \-\-delay " SECONDS"
+Wait \fISECONDS\fR (0\(en60) before capturing, with a countdown.
+.TP
+.B \-h, \-\-help
+Show a summary of the options.
+.TP
+.B \-V, \-\-version
+Show the version.
+.SH FILES
+.TP
+.I ~/Pictures/Screenshots
+Default folder for saved screenshots (changeable in Preferences).
+.PP
+Settings are stored with GSettings under \fBio.github.roky.MarkShot\fR.
+.SH NOTES
+On Wayland, screenshots are taken through the desktop's screenshot portal;
+the first capture may ask for permission. Window capture on GNOME uses the
+optional MarkShot Helper extension, switched on in Preferences.
+.SH SEE ALSO
+.BR gnome\-screenshot (1),
+.BR spectacle (1)
+.SH AUTHOR
+Hasanuzzaman Roky

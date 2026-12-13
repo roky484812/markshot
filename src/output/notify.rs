@@ -6,6 +6,7 @@ use adw::prelude::*;
 use gtk::gio;
 
 use crate::APP_ID;
+use crate::i18n::tr;
 
 /// "Screenshot saved" with Open / Show in Folder buttons.
 pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
@@ -14,19 +15,19 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let body = if copied {
-        format!("{name}\nAlso copied to the clipboard.")
+        format!("{name}\n{}", tr("Also copied to the clipboard."))
     } else {
         name
     };
     let target = path.to_string_lossy().to_variant();
 
-    let notification = gio::Notification::new("Screenshot saved");
+    let notification = gio::Notification::new(tr("Screenshot saved").as_str());
     notification.set_body(Some(&body));
     notification.set_icon(&gio::FileIcon::new(&gio::File::for_path(path)));
     notification.set_default_action_and_target_value("app.open-file", Some(&target));
-    notification.add_button_with_target_value("Open", "app.open-file", Some(&target));
+    notification.add_button_with_target_value(tr("Open").as_str(), "app.open-file", Some(&target));
     notification.add_button_with_target_value(
-        "Show in Folder",
+        tr("Show in Folder").as_str(),
         "app.show-in-folder",
         Some(&target),
     );
@@ -35,11 +36,11 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
 
 /// A capture failed. Try Again runs `retry` (a detailed app action).
 pub fn failed(app: &adw::Application, message: &str, retry: (&str, Option<gtk::glib::Variant>)) {
-    let notification = gio::Notification::new("Screenshot failed");
+    let notification = gio::Notification::new(tr("Screenshot failed").as_str());
     notification.set_body(Some(message));
     notification.set_icon(&gio::ThemedIcon::new(APP_ID));
     let (action, target) = retry;
-    notification.add_button_with_target_value("Try Again", action, target.as_ref());
+    notification.add_button_with_target_value(tr("Try Again").as_str(), action, target.as_ref());
     app.send_notification(Some("capture"), &notification);
 }
 

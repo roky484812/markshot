@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential pkg-config ca-certificates curl git \
-      dpkg-dev lintian \
+      dpkg-dev lintian gettext appstream desktop-file-utils \
       libgtk-4-dev libadwaita-1-dev \
  && rm -rf /var/lib/apt/lists/*
 

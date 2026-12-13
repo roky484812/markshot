@@ -16,6 +16,7 @@ use gtk::{gdk, gio, glib};
 use image::RgbaImage;
 
 use crate::cli::CaptureMode;
+use crate::i18n::{fill, tr};
 use crate::output::{self, clipboard, notify, save, toast::Toast};
 use crate::overlay;
 use crate::settings::{
@@ -42,17 +43,21 @@ pub enum CaptureError {
 impl fmt::Display for CaptureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CaptureError::Denied => write!(
-                f,
-                "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again."
-            ),
-            CaptureError::NoPortal => write!(
-                f,
-                "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in."
-            ),
-            CaptureError::Portal(e) => write!(f, "The screenshot service failed: {e}"),
-            CaptureError::Decode(e) => write!(f, "Could not read the screenshot: {e}"),
-            CaptureError::Save(e) => write!(f, "Could not save the screenshot: {e}"),
+            CaptureError::Denied => f.write_str(&tr(
+                "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again.",
+            )),
+            CaptureError::NoPortal => f.write_str(&tr(
+                "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in.",
+            )),
+            CaptureError::Portal(e) => {
+                f.write_str(&fill(&tr("The screenshot service failed: {}"), &[e]))
+            }
+            CaptureError::Decode(e) => {
+                f.write_str(&fill(&tr("Could not read the screenshot: {}"), &[e]))
+            }
+            CaptureError::Save(e) => {
+                f.write_str(&fill(&tr("Could not save the screenshot: {}"), &[e]))
+            }
         }
     }
 }
@@ -383,7 +388,7 @@ async fn deliver(
         Some(job) => match job.await {
             Ok(Ok(path)) => Some(path),
             failure => {
-                toast.set_message("dialog-error-symbolic", "Couldn't save the screenshot");
+                toast.set_message("dialog-error-symbolic", &tr("Couldn't save the screenshot"));
                 toast.close_after(TOAST_DURATION);
                 return Err(CaptureError::Save(match failure {
                     Ok(Err(err)) => err,
@@ -394,16 +399,16 @@ async fn deliver(
     };
 
     let (icon, text) = match (&saved, copied, copy) {
-        (Some(_), true, _) => ("emblem-ok-symbolic", "Saved and copied to clipboard"),
-        (Some(_), false, false) => ("emblem-ok-symbolic", "Screenshot saved"),
-        (None, true, _) => ("edit-copy-symbolic", "Copied to clipboard"),
+        (Some(_), true, _) => ("emblem-ok-symbolic", tr("Saved and copied to clipboard")),
+        (Some(_), false, false) => ("emblem-ok-symbolic", tr("Screenshot saved")),
+        (None, true, _) => ("edit-copy-symbolic", tr("Copied to clipboard")),
         (_, false, true) => (
             "dialog-warning-symbolic",
-            "Couldn't copy: MarkShot didn't get focus",
+            tr("Couldn't copy: MarkShot didn't get focus"),
         ),
-        (None, false, false) => ("emblem-ok-symbolic", "Done"),
+        (None, false, false) => ("emblem-ok-symbolic", tr("Done")),
     };
-    toast.set_message(icon, text);
+    toast.set_message(icon, &text);
     toast.close_after(TOAST_DURATION);
 
     if let Some(path) = &saved {

@@ -9,6 +9,7 @@ use ksni::menu::{MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 
 use crate::APP_ID;
 use crate::cli::CaptureMode;
+use crate::i18n::{fill, tr};
 
 /// Delay choices offered in the tray menu, in seconds.
 pub const DELAY_CHOICES: [u32; 6] = [0, 1, 2, 3, 5, 10];
@@ -55,9 +56,11 @@ pub fn spawn(tray: MarkTray) -> Result<Handle, ksni::Error> {
 
 pub fn delay_label(seconds: u32) -> String {
     match seconds {
-        0 => "No delay".to_owned(),
-        1 => "1 second".to_owned(),
-        n => format!("{n} seconds"),
+        0 => tr("No delay"),
+        n => fill(
+            &gettextrs::ngettext("{} second", "{} seconds", n),
+            &[&n.to_string()],
+        ),
     }
 }
 
@@ -71,7 +74,7 @@ fn action_item(label: &str, action: TrayAction) -> MenuItem<MarkTray> {
 }
 
 fn capture_item(mode: CaptureMode, copy_only: bool) -> MenuItem<MarkTray> {
-    action_item(mode.label(), TrayAction::Capture { mode, copy_only })
+    action_item(&tr(mode.label()), TrayAction::Capture { mode, copy_only })
 }
 
 fn delay_menu(current: u32) -> MenuItem<MarkTray> {
@@ -91,7 +94,7 @@ fn delay_menu(current: u32) -> MenuItem<MarkTray> {
         .collect();
 
     SubMenu {
-        label: format!("Delay: {}", delay_label(current)),
+        label: fill(&tr("Delay: {}"), &[&delay_label(current)]),
         submenu: vec![
             RadioGroup {
                 selected,
@@ -128,7 +131,7 @@ fn recent_menu(recent: &[PathBuf]) -> MenuItem<MarkTray> {
         })
         .collect();
     SubMenu {
-        label: "Recent Screenshots".to_owned(),
+        label: tr("Recent Screenshots").to_owned(),
         enabled: !items.is_empty(),
         submenu: items,
         ..Default::default()
@@ -172,7 +175,7 @@ impl ksni::Tray for MarkTray {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
-            action_item("Open MarkShot…", TrayAction::Launcher),
+            action_item(tr("Open MarkShot…").as_str(), TrayAction::Launcher),
             MenuItem::Separator,
             capture_item(CaptureMode::Region, false),
             capture_item(CaptureMode::Screen, false),
@@ -180,17 +183,17 @@ impl ksni::Tray for MarkTray {
             capture_item(CaptureMode::ActiveWindow, false),
             capture_item(CaptureMode::Window, false),
             SubMenu {
-                label: "Quick Copy".to_owned(),
+                label: tr("Quick Copy").to_owned(),
                 submenu: vec![
                     action_item(
-                        "Region to Clipboard",
+                        tr("Region to Clipboard").as_str(),
                         TrayAction::Capture {
                             mode: CaptureMode::Region,
                             copy_only: true,
                         },
                     ),
                     action_item(
-                        "Current Screen to Clipboard",
+                        tr("Current Screen to Clipboard").as_str(),
                         TrayAction::Capture {
                             mode: CaptureMode::Monitor,
                             copy_only: true,
@@ -203,10 +206,13 @@ impl ksni::Tray for MarkTray {
             delay_menu(self.delay),
             MenuItem::Separator,
             recent_menu(&self.recent),
-            action_item("Open Screenshots Folder", TrayAction::OpenFolder),
-            action_item("Preferences", TrayAction::Preferences),
-            action_item("About MarkShot", TrayAction::About),
-            action_item("Quit MarkShot", TrayAction::Quit),
+            action_item(
+                tr("Open Screenshots Folder").as_str(),
+                TrayAction::OpenFolder,
+            ),
+            action_item(tr("Preferences").as_str(), TrayAction::Preferences),
+            action_item(tr("About MarkShot").as_str(), TrayAction::About),
+            action_item(tr("Quit MarkShot").as_str(), TrayAction::Quit),
         ]
     }
 }

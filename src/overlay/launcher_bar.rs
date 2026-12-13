@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
+use crate::i18n::{fill, tr};
 use crate::tray::{DELAY_CHOICES, delay_label};
 
 /// What the launcher captures.
@@ -106,24 +107,24 @@ impl LauncherBar {
         };
         let region = mode_button(
             "markshot-region-symbolic",
-            "Region",
-            "Drag to select an area (Alt+R)",
+            tr("Region").as_str(),
+            tr("Drag to select an area (Alt+R)").as_str(),
             LaunchMode::Region,
         );
         let screen = mode_button(
             "video-display-symbolic",
-            "Screen",
-            "Click a screen to capture it (Alt+S)",
+            tr("Screen").as_str(),
+            tr("Click a screen to capture it (Alt+S)").as_str(),
             LaunchMode::Screen,
         );
         screen.set_group(Some(&region));
         let window = mode_button(
             "focus-windows-symbolic",
-            "Window",
-            if windows_known {
-                "Click a window to capture it (Alt+W)"
+            tr("Window").as_str(),
+            &if windows_known {
+                tr("Click a window to capture it (Alt+W)")
             } else {
-                "Pick a window with the desktop's screenshot tool (Alt+W)"
+                tr("Pick a window with the desktop's screenshot tool (Alt+W)")
             },
             LaunchMode::Window,
         );
@@ -133,10 +134,10 @@ impl LauncherBar {
             .child(
                 &adw::ButtonContent::builder()
                     .icon_name("input-mouse-symbolic")
-                    .label("Pointer")
+                    .label(tr("Pointer"))
                     .build(),
             )
-            .tooltip_text("Include the mouse pointer (Alt+P)")
+            .tooltip_text(tr("Include the mouse pointer (Alt+P)"))
             .focusable(false)
             .focus_on_click(false)
             .css_classes(["flat"])
@@ -172,7 +173,7 @@ impl LauncherBar {
 
         let close = gtk::Button::builder()
             .icon_name("window-close-symbolic")
-            .tooltip_text("Close (Esc)")
+            .tooltip_text(tr("Close (Esc)"))
             .focusable(false)
             .focus_on_click(false)
             .valign(gtk::Align::Center)
@@ -199,11 +200,11 @@ impl LauncherBar {
 
         let capture_content = adw::ButtonContent::builder()
             .icon_name("camera-photo-symbolic")
-            .label("Capture")
+            .label(tr("Capture"))
             .build();
         let capture = gtk::Button::builder()
             .child(&capture_content)
-            .tooltip_text("Capture and save (Enter)")
+            .tooltip_text(tr("Capture and save (Enter)"))
             .focusable(false)
             .focus_on_click(false)
             .css_classes(["pill", "suggested-action"])
@@ -216,10 +217,10 @@ impl LauncherBar {
             .child(
                 &adw::ButtonContent::builder()
                     .icon_name("edit-copy-symbolic")
-                    .label("Copy")
+                    .label(tr("Copy"))
                     .build(),
             )
-            .tooltip_text("Copy to the clipboard without saving (Ctrl+C)")
+            .tooltip_text(tr("Copy to the clipboard without saving (Ctrl+C)"))
             .focusable(false)
             .focus_on_click(false)
             .css_classes(["pill"])
@@ -282,9 +283,9 @@ pub const PANEL_MARGIN: i32 = 36;
 
 fn capture_label(delay: u32) -> String {
     if delay == 0 {
-        "Capture".to_owned()
+        tr("Capture")
     } else {
-        format!("Capture in {delay} s")
+        fill(&tr("Capture in {} s"), &[&delay.to_string()])
     }
 }
 

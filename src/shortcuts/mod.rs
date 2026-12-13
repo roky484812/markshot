@@ -15,6 +15,7 @@ mod gnome;
 mod portal;
 mod takeover;
 
+use crate::i18n::N_;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
@@ -43,37 +44,37 @@ pub const ACTIONS: [Action; 6] = [
     Action {
         id: "launcher",
         key: SHORTCUT_LAUNCHER,
-        label: "Open the Launcher",
+        label: N_("Open the Launcher"),
         args: &["--launcher"],
     },
     Action {
         id: "region",
         key: SHORTCUT_REGION,
-        label: "Capture a Region",
+        label: N_("Capture a Region"),
         args: &["--region"],
     },
     Action {
         id: "screen",
         key: SHORTCUT_SCREEN,
-        label: "Capture All Screens",
+        label: N_("Capture All Screens"),
         args: &["--screen"],
     },
     Action {
         id: "active-window",
         key: SHORTCUT_ACTIVE_WINDOW,
-        label: "Capture the Active Window",
+        label: N_("Capture the Active Window"),
         args: &["--active-window"],
     },
     Action {
         id: "copy-region",
         key: SHORTCUT_COPY_REGION,
-        label: "Copy a Region",
+        label: N_("Copy a Region"),
         args: &["--copy-region"],
     },
     Action {
         id: "copy-screen",
         key: SHORTCUT_COPY_SCREEN,
-        label: "Copy the Current Screen",
+        label: N_("Copy the Current Screen"),
         args: &["--copy-screen"],
     },
 ];

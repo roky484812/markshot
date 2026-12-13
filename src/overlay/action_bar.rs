@@ -1,5 +1,6 @@
 //! The floating bar next to the selection: Capture, Copy, Cancel.
 
+use crate::i18n::tr;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -48,24 +49,24 @@ pub fn build(copy_mode: bool, on_action: impl Fn(BarAction) + 'static) -> gtk::B
 
     let capture = button(
         "camera-photo-symbolic",
-        Some("Capture"),
-        if copy_mode {
-            "Capture the selection"
+        Some(tr("Capture").as_str()),
+        &if copy_mode {
+            tr("Capture the selection")
         } else {
-            "Capture the selection (Enter)"
+            tr("Capture the selection (Enter)")
         },
         BarAction::Capture,
     );
     let copy = button(
         "edit-copy-symbolic",
-        Some("Copy"),
-        "Copy to the clipboard without saving (Ctrl+C)",
+        Some(tr("Copy").as_str()),
+        tr("Copy to the clipboard without saving (Ctrl+C)").as_str(),
         BarAction::Copy,
     );
     button(
         "window-close-symbolic",
         None,
-        "Cancel (Esc)",
+        tr("Cancel (Esc)").as_str(),
         BarAction::Cancel,
     );
 

@@ -7,6 +7,7 @@ description = "Spectacle-style screenshot and annotation tool"
 license = "MIT"
 authors = ["Hasanuzzaman Roky <roky484812@gmail.com>"]
 readme = "README.md"
+repository = "https://github.com/roky484812/markshot"
 publish = false
 
 [dependencies]
@@ -15,6 +16,7 @@ ashpd = { version = "0.14.3", default-features = false, features = ["async-io", 
 async-channel = "2.5.0"
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3", default-features = false }
+gettext-rs = { version = "0.9.0", features = ["gettext-system"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
@@ -54,7 +56,7 @@ extended-description = """\
 MarkShot is a Spectacle-style screenshot tool for GNOME and other desktops. \
 Capture a region, a screen or a window, copy it straight to the clipboard, \
 or annotate it before saving."""
-depends = "$auto, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend"
+depends = "$auto, libglib2.0-bin, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend"
 recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-workspace"
 assets = [
     ["target/release/markshot", "usr/bin/", "755"],
@@ -65,7 +67,16 @@ assets = [
     ["data/icons/hicolor/scalable/apps/io.github.roky.MarkShot.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["data/icons/hicolor/symbolic/apps/io.github.roky.MarkShot-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
     ["README.md", "usr/share/doc/markshot/", "644"],
+    ["data/markshot.1", "usr/share/man/man1/", "644"],
     # Optional GNOME Shell helper for window capture (off until switched on in Preferences).
     ["helper-extension/markshot-helper@roky.github.io/metadata.json", "usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/", "644"],
     ["helper-extension/markshot-helper@roky.github.io/extension.js", "usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/", "644"],
+]
+
+# Same package plus the translations compiled from po/LINGUAS. build-deb.sh
+# uses it when there are any (cargo-deb refuses a pattern that matches nothing).
+[package.metadata.deb.variants.translated]
+name = "markshot"
+merge-assets.append = [
+    ["target/locale/**/*.mo", "usr/share/locale/", "644"],
 ]
