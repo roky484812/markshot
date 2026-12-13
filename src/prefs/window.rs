@@ -1,11 +1,12 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
+use crate::output::save::Format;
 use crate::output::{self, filename};
 use crate::settings::{
-    AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
-    REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY, SHOW_MAGNIFIER, SHOW_NOTIFICATION,
-    SHOW_TRAY_ICON, START_ON_LOGIN,
+    AUTO_SAVE, CAPTURE_DELAY, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, IMAGE_FORMAT, INCLUDE_POINTER,
+    JPEG_QUALITY, REMEMBER_LAST_REGION, RUN_IN_BACKGROUND, SAVE_DIRECTORY, SHOW_MAGNIFIER,
+    SHOW_NOTIFICATION, SHOW_TRAY_ICON, START_ON_LOGIN,
 };
 
 const WIDGET_NAME: &str = "markshot-preferences";
@@ -187,7 +188,54 @@ fn saving_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     ));
     group.add(&folder_row(settings));
     group.add(&template_row(settings));
+    group.add(&format_row(settings));
+    group.add(&quality_row(settings));
     group
+}
+
+/// Image format values, in the order the Format row lists them.
+const FORMATS: [(&str, &str); 3] = [
+    ("png", "PNG"),
+    ("jpeg", "JPEG"),
+    ("webp", "WebP (lossless)"),
+];
+
+fn format_row(settings: &gio::Settings) -> adw::ComboRow {
+    let row = adw::ComboRow::builder()
+        .title("Format")
+        .subtitle("PNG and WebP keep every pixel; JPEG makes smaller files")
+        .model(&gtk::StringList::new(&FORMATS.map(|(_, label)| label)))
+        .build();
+    settings
+        .bind(IMAGE_FORMAT, &row, "selected")
+        .mapping(|value, _| {
+            let name = value.get::<String>()?;
+            let index = FORMATS.iter().position(|(n, _)| *n == name).unwrap_or(0);
+            Some((index as u32).to_value())
+        })
+        .set_mapping(|value, _| {
+            let index = value.get::<u32>().ok()? as usize;
+            FORMATS.get(index).map(|(name, _)| name.to_variant())
+        })
+        .build();
+    row
+}
+
+/// JPEG quality; only shown while the format is JPEG.
+fn quality_row(settings: &gio::Settings) -> adw::SpinRow {
+    let row = adw::SpinRow::builder()
+        .title("JPEG Quality")
+        .subtitle("Higher looks better and makes larger files")
+        .adjustment(&gtk::Adjustment::new(90.0, 50.0, 100.0, 1.0, 5.0, 0.0))
+        .numeric(true)
+        .build();
+    settings.bind(JPEG_QUALITY, &row, "value").build();
+    settings
+        .bind(IMAGE_FORMAT, &row, "visible")
+        .get_only()
+        .mapping(|value, _| Some((value.get::<String>()? == "jpeg").to_value()))
+        .build();
+    row
 }
 
 /// Shows the screenshots folder, with a button to choose another one.
@@ -260,6 +308,8 @@ fn template_row(settings: &gio::Settings) -> adw::EntryRow {
     let update_example = glib::clone!(
         #[weak]
         example,
+        #[strong]
+        settings,
         move |template: &str| {
             let template = if template.trim().is_empty() {
                 filename::DEFAULT_TEMPLATE
@@ -267,11 +317,29 @@ fn template_row(settings: &gio::Settings) -> adw::EntryRow {
                 template
             };
             let name = filename::expand(template, &filename::Timestamp::now(), 1);
-            example.set_text(&format!("{name}.png"));
+            let extension = Format::from_settings(&settings).extension();
+            example.set_text(&format!("{name}.{extension}"));
         }
     );
     update_example(&row.text());
     row.add_suffix(&example);
+    let format_changed = settings.connect_changed(
+        Some(IMAGE_FORMAT),
+        glib::clone!(
+            #[weak]
+            row,
+            #[strong]
+            update_example,
+            move |_, _| update_example(&row.text())
+        ),
+    );
+    let handler = std::cell::Cell::new(Some(format_changed));
+    let settings_for_destroy = settings.clone();
+    row.connect_destroy(move |_| {
+        if let Some(handler) = handler.take() {
+            settings_for_destroy.disconnect(handler);
+        }
+    });
 
     row.connect_changed(glib::clone!(
         #[strong]

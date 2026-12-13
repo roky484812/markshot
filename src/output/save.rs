@@ -3,10 +3,47 @@
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+use gtk::gio;
+use gtk::prelude::*;
+use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::codecs::webp::WebPEncoder;
 use image::{ImageEncoder, RgbaImage};
 
 use super::filename::{self, Timestamp};
+use crate::settings::{IMAGE_FORMAT, JPEG_QUALITY};
+
+/// The file format captures are saved in (`image-format`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Png,
+    /// Quality 1–100.
+    Jpeg(u8),
+    /// Lossless.
+    Webp,
+}
+
+impl Format {
+    pub fn from_settings(settings: &gio::Settings) -> Self {
+        Self::parse(&settings.string(IMAGE_FORMAT), settings.int(JPEG_QUALITY))
+    }
+
+    fn parse(name: &str, quality: i32) -> Self {
+        match name {
+            "jpeg" => Format::Jpeg(quality.clamp(1, 100) as u8),
+            "webp" => Format::Webp,
+            _ => Format::Png,
+        }
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Format::Png => "png",
+            Format::Jpeg(_) => "jpg",
+            Format::Webp => "webp",
+        }
+    }
+}
 
 /// Encode `image` as PNG. Uses fast compression: screenshots are large and the
 /// user is waiting for the result.
@@ -19,20 +56,51 @@ pub fn encode_png(image: &RgbaImage, out: impl Write) -> image::ImageResult<()> 
     )
 }
 
-/// Save `image` as PNG in `dir` using the filename `template`; returns the path written.
+/// Encode `image` in `format`. JPEG has no transparency, so it gets RGB.
+pub fn encode(image: &RgbaImage, format: Format, mut out: impl Write) -> image::ImageResult<()> {
+    let (width, height) = image.dimensions();
+    match format {
+        Format::Png => encode_png(image, out),
+        Format::Jpeg(quality) => {
+            let rgb = image::DynamicImage::ImageRgba8(image.clone()).into_rgb8();
+            JpegEncoder::new_with_quality(&mut out, quality).write_image(
+                rgb.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::Rgb8,
+            )
+        }
+        Format::Webp => WebPEncoder::new_lossless(out).write_image(
+            image.as_raw(),
+            width,
+            height,
+            image::ExtendedColorType::Rgba8,
+        ),
+    }
+}
+
+/// Save `image` in `format` in `dir` using the filename `template`; returns
+/// the path written.
 ///
 /// Blocking: call from `gio::spawn_blocking`.
-pub fn save_png(image: &RgbaImage, dir: &Path, template: &str) -> Result<PathBuf, String> {
+pub fn save(
+    image: &RgbaImage,
+    dir: &Path,
+    template: &str,
+    format: Format,
+) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let path = filename::unique_path(dir, template, &Timestamp::now(), "png");
+    let path = filename::unique_path(dir, template, &Timestamp::now(), format.extension());
 
     // Write to a temporary name first so a half-written file never appears.
-    let partial = path.with_extension("png.part");
+    let mut partial = path.clone().into_os_string();
+    partial.push(".part");
+    let partial = PathBuf::from(partial);
     let result = (|| -> Result<(), String> {
         let file = std::fs::File::create(&partial)
             .map_err(|e| format!("cannot write {}: {e}", partial.display()))?;
         let mut writer = BufWriter::new(file);
-        encode_png(image, &mut writer).map_err(|e| format!("cannot encode PNG: {e}"))?;
+        encode(image, format, &mut writer).map_err(|e| format!("cannot encode the image: {e}"))?;
         writer
             .flush()
             .map_err(|e| format!("cannot write {}: {e}", partial.display()))?;
@@ -58,14 +126,48 @@ mod tests {
         let mut img = RgbaImage::new(3, 2);
         img.put_pixel(1, 1, image::Rgba([10, 20, 30, 255]));
 
-        let first = save_png(&img, &dir, "shot").unwrap();
-        let second = save_png(&img, &dir, "shot").unwrap();
+        let first = save(&img, &dir, "shot", Format::Png).unwrap();
+        let second = save(&img, &dir, "shot", Format::Png).unwrap();
         assert_eq!(first, dir.join("shot.png"));
         assert_eq!(second, dir.join("shot_1.png"));
 
         let loaded = image::open(&first).unwrap().to_rgba8();
         assert_eq!(loaded, img);
         assert!(!dir.join("shot.png.part").exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn formats_from_settings_values() {
+        assert_eq!(Format::parse("png", 90), Format::Png);
+        assert_eq!(Format::parse("jpeg", 90), Format::Jpeg(90));
+        assert_eq!(Format::parse("jpeg", 500), Format::Jpeg(100));
+        assert_eq!(Format::parse("webp", 90), Format::Webp);
+        assert_eq!(Format::parse("bogus", 90), Format::Png);
+        assert_eq!(Format::Jpeg(80).extension(), "jpg");
+    }
+
+    #[test]
+    fn jpeg_and_webp_round_trip() {
+        let dir = std::env::temp_dir().join(format!("markshot-format-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let img = RgbaImage::from_pixel(16, 8, image::Rgba([200, 40, 30, 255]));
+
+        let webp = save(&img, &dir, "shot", Format::Webp).unwrap();
+        assert_eq!(webp, dir.join("shot.webp"));
+        assert_eq!(
+            image::open(&webp).unwrap().to_rgba8(),
+            img,
+            "WebP is lossless"
+        );
+
+        let jpeg = save(&img, &dir, "shot", Format::Jpeg(95)).unwrap();
+        assert_eq!(jpeg, dir.join("shot.jpg"));
+        let loaded = image::open(&jpeg).unwrap().to_rgb8();
+        assert_eq!(loaded.dimensions(), (16, 8));
+        let [r, g, b] = loaded.get_pixel(8, 4).0;
+        assert!(r.abs_diff(200) < 8 && g.abs_diff(40) < 8 && b.abs_diff(30) < 8);
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -342,8 +342,9 @@ async fn deliver(
     let save_job = save.then(|| {
         let dir = output::save_dir(settings);
         let template = settings.string(FILENAME_TEMPLATE).to_string();
+        let format = save::Format::from_settings(settings);
         let image = image.clone();
-        gio::spawn_blocking(move || save::save_png(&image, &dir, &template))
+        gio::spawn_blocking(move || save::save(&image, &dir, &template, format))
     });
 
     let copied = if copied {

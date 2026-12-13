@@ -42,6 +42,22 @@
       <summary>Filename template</summary>
       <description>%Y %m %d %H %M %S = date and time, %N = counter, %% = percent sign.</description>
     </key>
+    <key name="image-format" type="s">
+      <choices>
+        <choice value="png"/>
+        <choice value="jpeg"/>
+        <choice value="webp"/>
+      </choices>
+      <default>'png'</default>
+      <summary>Image format</summary>
+      <description>File format for saved screenshots: png, jpeg or webp (lossless).</description>
+    </key>
+    <key name="jpeg-quality" type="i">
+      <range min="50" max="100"/>
+      <default>90</default>
+      <summary>JPEG quality</summary>
+      <description>Quality (50–100) of JPEG screenshots.</description>
+    </key>
     <key name="copy-to-clipboard" type="b">
       <default>true</default>
       <summary>Copy to clipboard</summary>
