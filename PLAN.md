@@ -340,38 +340,39 @@ the result is **exactly one file**.
 
 | Key | Type | Default | Prefs page |
 |---|---|---|---|
-| `show-tray-icon` | b | `true` | General → "Show in top bar" |
+| `show-tray-icon` | b | `true` | General → "Show in Top Bar" |
 | `start-on-login` | b | `true` | General |
 | `run-in-background` | b | `true` | General (stay resident after closing windows) |
-| `tray-click-action` | s | `'open-launcher'` | General (open launcher / capture default / menu) |
-| `default-mode` | s | `'region'` | General |
-| `capture-backend` | s | `'auto'` | Advanced (auto / portal / gnome-helper / x11) |
+| `copy-to-clipboard` | b | `true` | General → After Capture |
+| `show-notification` | b | `true` | General → After Capture |
+| `auto-save` | b | `true` | General → Saving |
+| `save-directory` | s | `''` (→ `~/Pictures/Screenshots`) | General → Saving |
+| `filename-template` | s | `'Screenshot_%Y%m%d_%H%M%S'` | General → Saving (live preview) |
+| `image-format` | s | `'png'` | General → Saving (png / jpeg / webp) — phase 9 |
+| `jpeg-quality` | i | `90` (50–100) | General → Saving, shown for JPEG — phase 9 |
+| `recent-captures` | as | `[]` | hidden (last 5 saved files, for the tray) — phase 9 |
 | `capture-delay` | i | `0` | Capture |
 | `include-pointer` | b | `false` | Capture |
-| `include-decorations` / `include-shadow` | b | `true` / `false` | Capture (window mode) |
-| `remember-last-region` | b | `false` | Capture |
+| `show-magnifier` | b | `true` | Capture → Region Selection |
+| `remember-last-region` | b | `false` | Capture → Region Selection |
 | `last-region` | (iiii) | `(0,0,0,0)` | hidden |
-| `show-magnifier` | b | `true` | Capture |
-| `copy-to-clipboard` | b | `true` | After capture |
-| `show-notification` | b | `true` | After capture |
-| `region-enter-action` | s | `'capture'` | Quick Copy (Enter = capture / copy) |
-| `copy-feedback` | s | `'toast'` | Quick Copy (toast / notification / none) |
-| `show-action-bar` | b | `true` | Quick Copy |
-| `auto-save` | b | `true` | Save |
-| `save-directory` | s | `''` (→ `~/Pictures/Screenshots`) | Save |
-| `filename-template` | s | `'Screenshot_%Y%m%d_%H%M%S'` | Save (live preview) |
-| `image-format` / `jpeg-quality` | s / i | `'png'` / `90` | Save |
-| `launcher-remember-mode` / `launcher-last-mode` | b / s | `true` / `'region'` | Shortcuts / hidden |
-| `takeover-print-key` | b | `false` | Shortcuts |
-| `gnome-keys-backup` | a{sas} | `{}` | hidden (original GNOME Print bindings) |
-| `shortcut-open-launcher` | s | `'<Super><Shift>s'` | Shortcuts (+ `Print` with takeover) |
-| `shortcut-region` | s | `'<Super><Shift>Print'` | Shortcuts |
-| `shortcut-screen` | s | `'<Shift>Print'` | Shortcuts (takeover only) |
-| `shortcut-window` | s | `'<Alt>Print'` | Shortcuts (takeover only) |
-| `shortcut-copy-region` | s | `'<Ctrl>Print'` | Shortcuts |
-| `shortcut-copy-screen` | s | `'<Ctrl><Shift>Print'` | Shortcuts |
 | `marker-color` / `marker-width` | s / d | red / `4` | hidden (last marker style) |
-| `record-format` / `record-framerate` | s / i | `'webm'` / `30` | Recording |
+| `launcher-mode` | s | `'region'` | hidden (region / screen / window) |
+| `shortcuts-enabled` | b | `true` | Shortcuts |
+| `shortcut-launcher` | s | `'<Super><Shift>s'` | Shortcuts |
+| `shortcut-region` | s | `'<Super><Shift>Print'` | Shortcuts |
+| `shortcut-screen` | s | `''` | Shortcuts |
+| `shortcut-copy-region` | s | `'<Control>Print'` | Shortcuts |
+| `shortcut-copy-screen` | s | `'<Control><Shift>Print'` | Shortcuts |
+| `shortcut-active-window` | s | `''` | Shortcuts |
+| `takeover-print-key` | b | `false` | Shortcuts (Print, Shift+Print, Alt+Print) |
+| `gnome-keys-backup` | a{sas} | `{}` | hidden (original GNOME Print bindings) |
+| `record-format` / `record-framerate` | s / i | `'webm'` / `30` | Recording — phase 10 |
+
+Planned keys that were not built, because the app works without them:
+`tray-click-action`, `default-mode`, `capture-backend`, `include-decorations`
+/ `include-shadow`, `region-enter-action`, `copy-feedback`, `show-action-bar`,
+`after-capture` and the editor's keys.
 
 ### CLI (`src/cli.rs`, clap; used by shortcuts, the tray and scripts)
 
@@ -943,19 +944,35 @@ Follow-up (branch `remove-blur`, tag `v0.8.1`):
 
 ---
 
-### Phase 9: Output workflows and polish
+### Phase 9: Output formats, recent captures, About
+
+Revised at the start of phase 9 to keep it lean:
+- Dropped "Save and copy" mode: it already exists (Copy to Clipboard +
+  Save Automatically).
+- Dropped "Copy file path": on Wayland only a focused window may set the
+  clipboard, and clicking a notification or the tray menu gives MarkShot no
+  focus.
+- No Quick Copy or Advanced pages: the settings planned for them weren't
+  needed (see §5). Preferences stays General · Capture · Shortcuts.
 
 Tasks
-1. PNG, JPEG (with a quality setting) and WebP, all via the `image` crate,
-   so no extra system loaders are needed.
-2. Copy file path; "Save and copy" mode.
-3. Recent captures (the last 5) in the tray menu.
-4. Preferences pages finalized: General · Capture · After Capture · Quick Copy · Save · Shortcuts · Advanced · About (`adw::AboutDialog`).
+1. Image format (`image-format`): PNG, JPEG (with `jpeg-quality`) or WebP
+   (lossless), all via the `image` crate, so no system loaders are needed.
+   JPEG drops the alpha channel. Preferences → Saving gets a Format row and a
+   Quality row shown only for JPEG. The clipboard always gets PNG.
+2. Recent captures: the last 5 saved files (`recent-captures`) in a tray
+   submenu "Recent Screenshots"; a click opens the file. Files that no longer
+   exist are left out.
+3. About: `adw::AboutDialog` from a menu in the Preferences header bar and
+   from the tray menu.
 
 Commits (branch `phase-9-output`, tag `v0.9.0`):
+- `docs(plan): trim phase 9 and match the settings table to the code`
 - `feat(output): add jpeg and webp formats`
-- `feat(tray): add recent captures submenu`
-- `feat(prefs): finalize preferences pages`
+- `feat(tray): add recent screenshots submenu`
+- `feat(prefs): add about dialog`
+- `docs: describe phase 9`
+- `chore(release): v0.9.0`
 
 ---
 
