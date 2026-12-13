@@ -32,6 +32,8 @@ const FOCUS_TIMEOUT: Duration = Duration::from_millis(1500);
 pub enum CaptureError {
     /// The user (or a policy) refused the screenshot permission.
     Denied,
+    /// No screenshot portal is installed or running.
+    NoPortal,
     Portal(String),
     Decode(String),
     Save(String),
@@ -43,6 +45,10 @@ impl fmt::Display for CaptureError {
             CaptureError::Denied => write!(
                 f,
                 "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again."
+            ),
+            CaptureError::NoPortal => write!(
+                f,
+                "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in."
             ),
             CaptureError::Portal(e) => write!(f, "The screenshot service failed: {e}"),
             CaptureError::Decode(e) => write!(f, "Could not read the screenshot: {e}"),
@@ -63,7 +69,11 @@ pub fn start(
     copy_only: bool,
     delay: u32,
 ) {
-    spawn(app, settings, move |app, settings| async move {
+    let retry = (
+        "app.capture",
+        Some(crate::service::capture_param(mode, copy_only, delay)),
+    );
+    spawn(app, settings, retry, move |app, settings| async move {
         run(&app, &settings, mode, copy_only, delay).await
     });
 }
@@ -72,14 +82,22 @@ pub fn start(
 /// screen or a window, the pointer and the delay. Ignored if a capture is
 /// running.
 pub fn launch(app: &adw::Application, settings: &gio::Settings) {
-    spawn(app, settings, |app, settings| async move {
-        run_launcher(&app, &settings).await
-    });
+    spawn(
+        app,
+        settings,
+        ("app.launcher", None),
+        |app, settings| async move { run_launcher(&app, &settings).await },
+    );
 }
 
-/// Run one capture job at a time, reporting failures.
-fn spawn<F, Fut>(app: &adw::Application, settings: &gio::Settings, job: F)
-where
+/// Run one capture job at a time, reporting failures. `retry` is the action
+/// (and parameter) the failure notification's Try Again button runs.
+fn spawn<F, Fut>(
+    app: &adw::Application,
+    settings: &gio::Settings,
+    retry: (&'static str, Option<glib::Variant>),
+    job: F,
+) where
     F: FnOnce(adw::Application, gio::Settings) -> Fut + 'static,
     Fut: Future<Output = Result<(), CaptureError>> + 'static,
 {
@@ -96,7 +114,7 @@ where
         BUSY.set(false);
         if let Err(err) = result {
             eprintln!("markshot: capture failed: {err}");
-            notify::failed(&app, &err.to_string());
+            notify::failed(&app, &err.to_string(), retry);
         }
     });
 }

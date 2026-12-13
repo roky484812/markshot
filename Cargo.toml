@@ -25,6 +25,10 @@ default = ["x11"]
 # Fallback capture backend for X11 sessions without a screenshot portal.
 x11 = ["dep:x11rb"]
 
+[lints.clippy]
+# Fail loudly in tests only; app code handles every error (see clippy.toml).
+unwrap_used = "deny"
+
 [build-dependencies]
 glib-build-tools = "0.22"
 

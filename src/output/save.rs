@@ -89,7 +89,7 @@ pub fn save(
     template: &str,
     format: Format,
 ) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| explain(&e, dir))?;
     let path = filename::unique_path(dir, template, &Timestamp::now(), format.extension());
 
     // Write to a temporary name first so a half-written file never appears.
@@ -97,15 +97,14 @@ pub fn save(
     partial.push(".part");
     let partial = PathBuf::from(partial);
     let result = (|| -> Result<(), String> {
-        let file = std::fs::File::create(&partial)
-            .map_err(|e| format!("cannot write {}: {e}", partial.display()))?;
+        let file = std::fs::File::create(&partial).map_err(|e| explain(&e, dir))?;
         let mut writer = BufWriter::new(file);
-        encode(image, format, &mut writer).map_err(|e| format!("cannot encode the image: {e}"))?;
-        writer
-            .flush()
-            .map_err(|e| format!("cannot write {}: {e}", partial.display()))?;
-        std::fs::rename(&partial, &path)
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))
+        encode(image, format, &mut writer).map_err(|e| match e {
+            image::ImageError::IoError(e) => explain(&e, dir),
+            e => format!("the image couldn't be encoded ({e})"),
+        })?;
+        writer.flush().map_err(|e| explain(&e, dir))?;
+        std::fs::rename(&partial, &path).map_err(|e| explain(&e, dir))
     })();
 
     if result.is_err() {
@@ -114,9 +113,60 @@ pub fn save(
     result.map(|()| path)
 }
 
+/// Say in plain words why writing into `dir` failed.
+fn explain(err: &std::io::Error, dir: &Path) -> String {
+    use std::io::ErrorKind;
+    let dir = dir.display();
+    match err.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
+            format!("the disk is full. Free some space or choose another folder than {dir}.")
+        }
+        ErrorKind::PermissionDenied => {
+            format!(
+                "MarkShot isn't allowed to write to {dir}. Choose another folder in Preferences."
+            )
+        }
+        ErrorKind::ReadOnlyFilesystem => {
+            format!("{dir} is on a read-only drive. Choose another folder in Preferences.")
+        }
+        ErrorKind::NotADirectory => {
+            format!("{dir} isn't a folder. Choose another folder in Preferences.")
+        }
+        _ => format!("writing to {dir} failed ({err})."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explains_common_write_failures() {
+        use std::io::{Error, ErrorKind};
+        let dir = Path::new("/media/usb");
+        assert!(explain(&Error::from(ErrorKind::StorageFull), dir).contains("disk is full"));
+        assert!(explain(&Error::from(ErrorKind::PermissionDenied), dir).contains("isn't allowed"));
+        assert!(explain(&Error::from(ErrorKind::ReadOnlyFilesystem), dir).contains("read-only"));
+    }
+
+    #[test]
+    fn unwritable_folder_is_explained() {
+        // A file where the folder should be.
+        let file = std::env::temp_dir().join(format!("markshot-notdir-{}", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        let err = save(
+            &RgbaImage::new(1, 1),
+            &file.join("sub"),
+            "shot",
+            Format::Png,
+        )
+        .unwrap_err();
+        let _ = std::fs::remove_file(&file);
+        assert!(
+            err.contains("Choose another folder") || err.contains("failed"),
+            "{err}"
+        );
+    }
 
     #[test]
     fn saved_png_round_trips() {

@@ -105,6 +105,35 @@ async fn remove_portal_file(file: &gio::File) {
 fn map_error(err: ashpd::Error) -> CaptureError {
     match err {
         ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => CaptureError::Denied,
+        ashpd::Error::PortalNotFound(_) => CaptureError::NoPortal,
+        other if is_missing_service(&other.to_string()) => CaptureError::NoPortal,
         other => CaptureError::Portal(other.to_string()),
+    }
+}
+
+/// D-Bus errors meaning nothing answers at the portal's name or interface.
+fn is_missing_service(message: &str) -> bool {
+    [
+        "org.freedesktop.DBus.Error.ServiceUnknown",
+        "org.freedesktop.DBus.Error.UnknownInterface",
+        "org.freedesktop.DBus.Error.UnknownMethod",
+        "org.freedesktop.DBus.Error.NameHasNoOwner",
+    ]
+    .iter()
+    .any(|name| message.contains(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_portal_is_recognised() {
+        assert!(is_missing_service(
+            "org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"
+        ));
+        assert!(!is_missing_service(
+            "org.freedesktop.portal.Error.Failed: boom"
+        ));
     }
 }

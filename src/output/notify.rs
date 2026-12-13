@@ -33,11 +33,13 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
     app.send_notification(Some("capture"), &notification);
 }
 
-/// A capture failed.
-pub fn failed(app: &adw::Application, message: &str) {
+/// A capture failed. Try Again runs `retry` (a detailed app action).
+pub fn failed(app: &adw::Application, message: &str, retry: (&str, Option<gtk::glib::Variant>)) {
     let notification = gio::Notification::new("Screenshot failed");
     notification.set_body(Some(message));
     notification.set_icon(&gio::ThemedIcon::new(APP_ID));
+    let (action, target) = retry;
+    notification.add_button_with_target_value("Try Again", action, target.as_ref());
     app.send_notification(Some("capture"), &notification);
 }
 
