@@ -1,3 +1,10 @@
+markshot (1.2.3-1) unstable; urgency=medium
+
+  * A delayed capture is taken straight after the countdown, with the
+    markers drawn before it, instead of opening the selection again.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 13 Dec 2026 21:15:00 +0600
+
 markshot (1.2.2-1) unstable; urgency=medium
 
   * With a capture delay set, the marker toolbar shows right after selecting;
