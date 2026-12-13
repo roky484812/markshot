@@ -1126,6 +1126,9 @@ main ──●──●──────●──────●─────
 | 8 | `phase-8-markers` | `src/annotate/`, `src/overlay/` | `v0.8.0` |
 | 9 | `phase-9-output` | `src/output/`, `src/tray.rs`, `src/prefs/` | `v0.9.0` |
 | 10 | `phase-10-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
+| 11 | `feat/ocr-pin` | `src/output/{ocr,pin}.rs`, `src/overlay/` | `v1.1.0` |
+| 11 | `feat/after-save-command` | `src/output/command.rs` | `v1.2.0` |
+| 11 | `feat/apt-repo` | `packaging/apt-repo.sh`, `.github/workflows/apt-repo.yml` | — |
 
 Rules:
 - Conventional Commits with scopes: `app`, `tray`, `prefs`, `capture`, `overlay`,
