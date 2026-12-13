@@ -27,8 +27,8 @@ markers drawn right on the selection and save / copy / share actions.
 - **`cargo-deb`** turns `Cargo.toml` metadata into a single `.deb`.
   `dpkg-shlibdeps` works out the library dependencies automatically.
 - Mature crates for every hard part: `ashpd` (desktop portals), `zbus` (D-Bus),
-  `image` (PNG/JPEG/WebP encoding with no extra system loaders), `gstreamer-rs`
-  (recording), `x11rb` (X11 fallback).
+  `image` (PNG/JPEG/WebP encoding with no extra system loaders), `x11rb`
+  (X11 fallback).
 - Trade-off: a Rust `.deb` is **architecture-specific**. `make deb` on this
   machine builds the amd64 file; CI also builds arm64 for releases. You still
   download and install just one file.
@@ -39,12 +39,11 @@ markers drawn right on the selection and save / copy / share actions.
 |---|---|
 | UI | `gtk4` 0.11 (feature `v4_14`), `libadwaita` 0.9 (feature `v1_5`), `gdk4`, `gio`, `glib`, `cairo-rs` |
 | Resources | `glib-build-tools` (in `build.rs`, bundles CSS and icons into a GResource) |
-| Portals (Screenshot, ScreenCast, GlobalShortcuts, host registry) | `ashpd` (feature `gtk4`) |
+| Portals (Screenshot, GlobalShortcuts, host registry) | `ashpd` (feature `gtk4`) |
 | D-Bus (GNOME helper, Shell.Extensions, FileManager1, keybindings) | `zbus` |
 | Tray icon (StatusNotifierItem) | `ksni` |
 | CLI | `clap` (derive) |
 | Image encode / crop / pixelate | `image` |
-| Recording (cargo feature `recording`) | `gstreamer`, `gstreamer-video`, `gstreamer-app` |
 | X11 fallback (cargo feature `x11`) | `x11rb` |
 | Filename templates | `chrono` |
 | i18n | `gettext-rs` |
@@ -72,7 +71,7 @@ markers drawn right on the selection and save / copy / share actions.
 | Auto-save / filename template / PNG·JPG·WebP | ✅ | 2 & 9 |
 | Open / Show in Folder / copy file path | ✅ | 2 & 9 |
 | Notification with Open / Show in Folder | ✅ | 2 |
-| Screen recording | ✅ via portal + GStreamer | 9 |
+| Screen recording | ❌ dropped (out of scope; use GNOME's or KDE's own recorder) | — |
 | OCR, pin to screen | optional | 11 |
 
 ---
@@ -225,10 +224,6 @@ markshot/                                    ← git repo root
 │   │   ├── mod.rs                           ← flatten markers into the capture
 │   │   ├── model.rs                         ← tools, shapes, hit-testing, undo/redo (unit-tested)
 │   │   └── render.rs                        ← GTK render nodes (paths, text, pixelate)
-│   ├── recorder/                            ← phase 10 (feature "recording")
-│   │   ├── mod.rs
-│   │   ├── screencast.rs                    ← ashpd ScreenCast + restore token
-│   │   └── pipeline.rs                      ← gstreamer pipewiresrc → webm/mp4
 │   └── prefs/
 │       ├── mod.rs
 │       └── window.rs                        ← Preferences window (adw::ApplicationWindow + PreferencesPages)
@@ -249,7 +244,7 @@ markshot/                                    ← git repo root
 │   ├── debian/ (copyright, changelog)       ← DEP-5 copyright + Debian changelog; dpkg triggers do schemas/icons
 │   ├── Containerfile                        ← ubuntu:24.04 build image (oldest supported)
 │   └── build-deb.sh                         ← cargo deb inside container → dist/*.deb
-├── po/                                      ← translations (phase 11)
+├── po/                                      ← translations (phase 10)
 ├── tools/headless/                          ← private headless GNOME Shell test harness
 └── tests/
     └── cli.rs                               ← integration tests (CLI parsing, filename)
@@ -285,9 +280,9 @@ maintainer = "Roky"
 copyright = "2026, Roky"
 section = "graphics"
 priority = "optional"
-extended-description = "Spectacle-style screenshot, annotation and screen recording tool."
+extended-description = "Spectacle-style screenshot and annotation tool."
 depends = "$auto, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend"
-recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-workspace, gstreamer1.0-pipewire, gstreamer1.0-plugins-good"
+recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-workspace"
 suggests = "tesseract-ocr"
 license-file = ["packaging/debian/copyright", "0"]
 changelog = "packaging/debian/changelog"
@@ -304,7 +299,7 @@ assets = [
 ```
 
 `$auto` makes `dpkg-shlibdeps` add `libgtk-4-1`, `libadwaita-1-0`,
-`libglib2.0-0`, `libgstreamer1.0-0`, `libc6 (>= …)` and so on with the correct
+`libglib2.0-0`, `libc6 (>= …)` and so on with the correct
 minimum versions.
 
 **Build in an Ubuntu 24.04 container.** `dpkg-shlibdeps` records the
@@ -313,8 +308,7 @@ Ubuntu 26.04 would demand 26.04's glibc and GTK and refuse to install on
 24.04 or Debian 13. So:
 
 - `make deb`: builds inside `packaging/Containerfile` (`ubuntu:24.04` + Rust +
-  `libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev
-  libgstreamer-plugins-base1.0-dev pkg-config` + `cargo-deb`) using podman or
+  `libgtk-4-dev libadwaita-1-dev pkg-config` + `cargo-deb`) using podman or
   docker. Output: `dist/markshot_<ver>-1_amd64.deb`, which works on every
   supported distro.
 - `make deb-local`: runs `cargo deb` directly on the host. It's faster, but the
@@ -367,7 +361,6 @@ the result is **exactly one file**.
 | `shortcut-active-window` | s | `''` | Shortcuts |
 | `takeover-print-key` | b | `false` | Shortcuts (Print, Shift+Print, Alt+Print) |
 | `gnome-keys-backup` | a{sas} | `{}` | hidden (original GNOME Print bindings) |
-| `record-format` / `record-framerate` | s / i | `'webm'` / `30` | Recording — phase 10 |
 
 Planned keys that were not built, because the app works without them:
 `tray-click-action`, `default-mode`, `capture-backend`, `include-decorations`
@@ -401,7 +394,7 @@ Each phase: goal → tasks → files → done when → commits.
 Tasks
 1. Dev machine setup (one time):
    `rustup` (stable + clippy + rustfmt);
-   `sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev podman`;
+   `sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev podman`;
    `cargo install cargo-deb`.
 2. `git init -b main`; `cargo init --name markshot`; add `LICENSE`,
    `.gitignore`, `README.md`, `PLAN.md`, `rust-toolchain.toml`.
@@ -735,7 +728,7 @@ Tasks
    - Keys: `R`/`S`/`W` switch mode, `P` toggles the pointer, Enter captures,
      Ctrl+C copies, Ctrl+E annotates, Esc closes. Pressing the shortcut again closes it.
    - It reopens in the last-used mode. Delay > 0 closes the panel, counts down, then captures.
-   - The 📷/🎥 toggle is disabled until Phase 10.
+   - (The planned 📷/🎥 toggle was dropped with screen recording.)
 2. `shortcuts/gnome.rs` (GNOME, Ubuntu, Pop, Zorin): create relocatable
    `gio::Settings` entries under
    `org.gnome.settings-daemon.plugins.media-keys.custom-keybinding`
@@ -779,7 +772,8 @@ Implementation notes (as built):
   screen under the pointer; a click picks another. The region is kept while
   in Screen mode.
 - The Window button, Ctrl+E (Annotate) and the photo/video toggle are left
-  out until phases 7, 8 and 10 instead of showing disabled controls.
+  out until phases 7 and 8 instead of showing disabled controls (the photo/video
+  toggle was later dropped with screen recording).
 - Delay in the launcher: Capture reads "Capture in N s"; the overlay closes,
   counts down and grabs the same area again. Markers belong to the frozen
   image, so they are hidden while a delay is set.
@@ -802,7 +796,7 @@ Implementation notes (as built):
   window manager, media keys, the user's custom shortcuts and MarkShot's own.
 - Uninstalling can't touch per-user settings, so the README says to run
   `markshot --reset-shortcuts` first (otherwise Print stays off after a
-  takeover). Phase 11 may revisit this.
+  takeover). Phase 10 may revisit this.
 - Tested in a private headless GNOME Shell 50 with its own dconf database
   (`XDG_CONFIG_HOME`), `gsd-media-keys` and a stand-in for gnome-keyring's
   GetEnvironment: Super+Shift+S and (with takeover) Print open the launcher;
@@ -989,26 +983,17 @@ Commits (branch `phase-9-output`, tag `v0.9.0`):
 
 ---
 
-### Phase 10: Screen recording (cargo feature `recording`, on by default)
+### Screen recording: dropped
 
-Tasks
-1. `recorder/screencast.rs`: `ashpd` ScreenCast (monitor or window source,
-   `PersistMode::ExplicitlyRevoked` + a saved restore token so the picker isn't
-   shown every time).
-2. `recorder/pipeline.rs`: `gstreamer-rs` pipeline `pipewiresrc fd=… path=…`
-   → `videoconvert` → `vp8enc`/`x264enc` → `webmmux`/`mp4mux` →
-   `~/Videos/Screencasts/`. Region recording uses `videocrop` with the selected rectangle.
-3. Enable the launcher's 📷/🎥 toggle; while recording, the tray icon turns red,
-   shows the elapsed time and has Stop.
-
-Commits (branch `phase-10-recording`, tag `v0.10.0`):
-- `feat(recorder): add screencast portal session with restore token`
-- `feat(recorder): add gstreamer recording pipeline with region crop`
-- `feat(launcher): enable video mode and recording tray state`
+Screen recording (planned as phase 10: ScreenCast portal + GStreamer) was
+removed from the plan on 2026-12-13. MarkShot stays a screenshot tool; GNOME
+(Ctrl+Shift+Alt+R) and KDE already ship recorders. Dropping it also removes
+the GStreamer build and runtime dependencies and the launcher's photo/video
+toggle. The later phases moved up by one.
 
 ---
 
-### Phase 11: Hardening, multi-distro testing, release v1.0
+### Phase 10: Hardening, multi-distro testing, release v1.0
 
 Tasks
 1. Test VMs or live sessions: Ubuntu 24.04 & 26.04 (GNOME), Debian 13 (GNOME
@@ -1025,7 +1010,7 @@ Tasks
    **only** `markshot_1.0.0-1_amd64.deb` and `markshot_1.0.0-1_arm64.deb` to the GitHub Release.
 6. README: install, shortcuts table, Wayland limitations, uninstall steps.
 
-Commits (branch `phase-11-release`, tag **`v1.0.0`**):
+Commits (branch `phase-10-release`, tag **`v1.0.0`**):
 - `fix: handle portal denial and missing backends gracefully`
 - `feat(i18n): add gettext support and translation template`
 - `ci: build and attach amd64 and arm64 .deb to GitHub releases on tag`
@@ -1034,7 +1019,7 @@ Commits (branch `phase-11-release`, tag **`v1.0.0`**):
 
 ---
 
-### Phase 12: Optional extras (after 1.0)
+### Phase 11: Optional extras (after 1.0)
 
 - **OCR:** "Extract text" from a selection → `tesseract` subprocess → clipboard (if installed).
 - **Pin to screen:** a small always-on-top window showing the capture.
@@ -1053,7 +1038,7 @@ CI builds the `.deb` on every push, and tags publish it to GitHub Releases.
 
 ```
 main ──●──●──────●──────●──────●──────●──────●──────●──────●──────●──────●──▶
-      P0 setup   v0.1   v0.2   v0.3   v0.4   v0.5   v0.6   v0.7   v0.8   v0.9 … v0.10 → v1.0.0
+      P0 setup   v0.1   v0.2   v0.3   v0.4   v0.5   v0.6   v0.7   v0.8   v0.9 → v1.0.0
 ```
 
 | Phase | Branch | Main files committed | Tag |
@@ -1068,12 +1053,11 @@ main ──●──●──────●──────●─────
 | 7 | `phase-7-window` | `helper-extension/`, `src/capture/gnome_helper.rs` | `v0.7.0` |
 | 8 | `phase-8-markers` | `src/annotate/`, `src/overlay/` | `v0.8.0` |
 | 9 | `phase-9-output` | `src/output/`, `src/tray.rs`, `src/prefs/` | `v0.9.0` |
-| 10 | `phase-10-recording` | `src/recorder/` | `v0.10.0` |
-| 11 | `phase-11-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
+| 10 | `phase-10-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
 
 Rules:
 - Conventional Commits with scopes: `app`, `tray`, `prefs`, `capture`, `overlay`,
-  `launcher`, `shortcuts`, `helper`, `annotate`, `output`, `recorder`, `deb`, `ci`, `i18n`.
+  `launcher`, `shortcuts`, `helper`, `annotate`, `output`, `deb`, `ci`, `i18n`.
 - **Commit `Cargo.lock`** (it's an application, so builds must be reproducible).
 - **Never commit:** `target/`, `dist/`, `*.deb`, `po/*.mo`. The `.deb` lives
   only in `dist/` locally and in GitHub Releases.

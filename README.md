@@ -7,7 +7,8 @@ with GTK4 and libadwaita.
 > **Status:** early development: the launcher (Super+Shift+S, optionally Print),
 > region, full-screen, current-screen and window capture, markers on the
 > selection, Quick Copy, delay, include-pointer, PNG / JPEG / WebP and recent
-> screenshots work (phase 9 of 11). Screen recording is next.
+> screenshots work (phase 9 of 10). Next is hardening and the 1.0 release.
+> Screen recording is not planned; use your desktop's own recorder.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
@@ -114,8 +115,7 @@ make install-deb  # sudo apt install ./dist/*.deb
 One-time setup:
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev rustup
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev rustup
 rustup default stable
 cargo install cargo-deb   # only needed for `make deb-local`
 ```

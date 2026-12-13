@@ -11,7 +11,6 @@ RUN apt-get update \
       build-essential pkg-config ca-certificates curl git \
       dpkg-dev lintian \
       libgtk-4-dev libadwaita-1-dev \
-      libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
  && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup \
