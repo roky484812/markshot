@@ -3,6 +3,8 @@
 //! `ksni` runs the tray on its own thread. Menu clicks are sent to the GTK main
 //! thread as [`TrayAction`]s over an `async_channel`; the tray never touches GTK.
 
+use std::path::PathBuf;
+
 use ksni::menu::{MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 
 use crate::APP_ID;
@@ -16,6 +18,7 @@ pub enum TrayAction {
     Launcher,
     Capture { mode: CaptureMode, copy_only: bool },
     SetDelay(u32),
+    OpenFile(PathBuf),
     OpenFolder,
     Preferences,
     Quit,
@@ -27,11 +30,13 @@ pub struct MarkTray {
     tx: async_channel::Sender<TrayAction>,
     /// Current capture delay, mirrored from GSettings by the service.
     pub delay: u32,
+    /// Recently saved files, newest first, mirrored from GSettings.
+    pub recent: Vec<PathBuf>,
 }
 
 impl MarkTray {
-    pub fn new(tx: async_channel::Sender<TrayAction>, delay: u32) -> Self {
-        Self { tx, delay }
+    pub fn new(tx: async_channel::Sender<TrayAction>, delay: u32, recent: Vec<PathBuf>) -> Self {
+        Self { tx, delay, recent }
     }
 
     fn send(&self, action: TrayAction) {
@@ -104,6 +109,32 @@ fn delay_menu(current: u32) -> MenuItem<MarkTray> {
     .into()
 }
 
+/// "Recent Screenshots": the saved files that still exist; a click opens one.
+fn recent_menu(recent: &[PathBuf]) -> MenuItem<MarkTray> {
+    let items: Vec<MenuItem<MarkTray>> = recent
+        .iter()
+        .filter(|path| path.exists())
+        .map(|path| {
+            let label = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            // Underscores would be read as mnemonics.
+            action_item(
+                &label.replace('_', "__"),
+                TrayAction::OpenFile(path.clone()),
+            )
+        })
+        .collect();
+    SubMenu {
+        label: "Recent Screenshots".to_owned(),
+        enabled: !items.is_empty(),
+        submenu: items,
+        ..Default::default()
+    }
+    .into()
+}
+
 impl ksni::Tray for MarkTray {
     // Left click opens the menu until the launcher exists (phase 6).
     const MENU_ON_ACTIVATE: bool = true;
@@ -170,6 +201,7 @@ impl ksni::Tray for MarkTray {
             .into(),
             delay_menu(self.delay),
             MenuItem::Separator,
+            recent_menu(&self.recent),
             action_item("Open Screenshots Folder", TrayAction::OpenFolder),
             action_item("Preferences", TrayAction::Preferences),
             action_item("Quit MarkShot", TrayAction::Quit),
@@ -193,7 +225,7 @@ mod tests {
         use ksni::Tray;
 
         let (tx, rx) = async_channel::unbounded();
-        let mut tray = MarkTray::new(tx, 0);
+        let mut tray = MarkTray::new(tx, 0, Vec::new());
         let menu = tray.menu();
 
         // Item 2 is "Rectangular Region".
@@ -212,9 +244,38 @@ mod tests {
     }
 
     #[test]
+    fn recent_menu_lists_existing_files() {
+        let dir = std::env::temp_dir().join(format!("markshot-recent-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kept = dir.join("Screenshot_1.png");
+        std::fs::write(&kept, b"x").unwrap();
+        let gone = dir.join("deleted.png");
+
+        let (tx, rx) = async_channel::unbounded();
+        let mut tray = MarkTray::new(tx, 0, Vec::new());
+        let MenuItem::SubMenu(menu) = recent_menu(&[gone, kept.clone()]) else {
+            panic!("expected a submenu");
+        };
+        assert!(menu.enabled);
+        assert_eq!(menu.submenu.len(), 1);
+        let MenuItem::Standard(item) = &menu.submenu[0] else {
+            panic!("expected a standard item");
+        };
+        assert_eq!(item.label, "Screenshot__1.png");
+        (item.activate)(&mut tray);
+        assert_eq!(rx.try_recv().unwrap(), TrayAction::OpenFile(kept));
+
+        let MenuItem::SubMenu(empty) = recent_menu(&[]) else {
+            panic!("expected a submenu");
+        };
+        assert!(!empty.enabled);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn custom_delay_is_listed_and_selected() {
         let (tx, rx) = async_channel::unbounded();
-        let mut tray = MarkTray::new(tx, 7);
+        let mut tray = MarkTray::new(tx, 7, Vec::new());
         let MenuItem::SubMenu(menu) = delay_menu(7) else {
             panic!("expected a submenu");
         };

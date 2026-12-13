@@ -15,6 +15,7 @@ pub const SAVE_DIRECTORY: &str = "save-directory";
 pub const FILENAME_TEMPLATE: &str = "filename-template";
 pub const IMAGE_FORMAT: &str = "image-format";
 pub const JPEG_QUALITY: &str = "jpeg-quality";
+pub const RECENT_CAPTURES: &str = "recent-captures";
 pub const COPY_TO_CLIPBOARD: &str = "copy-to-clipboard";
 pub const SHOW_NOTIFICATION: &str = "show-notification";
 pub const SHOW_MAGNIFIER: &str = "show-magnifier";
@@ -46,7 +47,58 @@ pub fn new() -> gio::Settings {
     gio::Settings::new(APP_ID)
 }
 
+/// How many recent captures the tray lists.
+pub const RECENT_LIMIT: usize = 5;
+
+/// The recently saved files, newest first.
+pub fn recent_captures(settings: &gio::Settings) -> Vec<std::path::PathBuf> {
+    settings
+        .strv(RECENT_CAPTURES)
+        .iter()
+        .map(|p| std::path::PathBuf::from(p.as_str()))
+        .collect()
+}
+
+/// Remember `path` as the newest capture.
+pub fn add_recent_capture(settings: &gio::Settings, path: &std::path::Path) {
+    let current: Vec<String> = settings
+        .strv(RECENT_CAPTURES)
+        .iter()
+        .map(|p| p.to_string())
+        .collect();
+    let list = push_recent(current, &path.to_string_lossy(), RECENT_LIMIT);
+    let list: Vec<&str> = list.iter().map(String::as_str).collect();
+    if let Err(err) = settings.set_strv(RECENT_CAPTURES, list) {
+        eprintln!("markshot: could not remember the capture: {err}");
+    }
+}
+
+/// `list` with `item` moved or added to the front, at most `limit` long.
+fn push_recent(mut list: Vec<String>, item: &str, limit: usize) -> Vec<String> {
+    list.retain(|p| p != item);
+    list.insert(0, item.to_owned());
+    list.truncate(limit);
+    list
+}
+
 /// Capture delay in seconds (the schema limits it to 0–60).
 pub fn capture_delay(settings: &gio::Settings) -> u32 {
     settings.int(CAPTURE_DELAY).clamp(0, 60) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_list_is_newest_first_and_bounded() {
+        let mut list = Vec::new();
+        for name in ["a", "b", "c", "d", "e", "f"] {
+            list = push_recent(list, name, 5);
+        }
+        assert_eq!(list, ["f", "e", "d", "c", "b"]);
+        // An existing entry moves to the front instead of repeating.
+        list = push_recent(list, "c", 5);
+        assert_eq!(list, ["c", "f", "e", "d", "b"]);
+    }
 }

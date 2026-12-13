@@ -8,8 +8,8 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::settings::{
-    self, CAPTURE_DELAY, RUN_IN_BACKGROUND, SHORTCUTS_ENABLED, SHOW_TRAY_ICON, START_ON_LOGIN,
-    TAKEOVER_PRINT_KEY,
+    self, CAPTURE_DELAY, RECENT_CAPTURES, RUN_IN_BACKGROUND, SHORTCUTS_ENABLED, SHOW_TRAY_ICON,
+    START_ON_LOGIN, TAKEOVER_PRINT_KEY,
 };
 use crate::shortcuts::{self, Shortcuts};
 use crate::tray::{self, MarkTray, TrayAction};
@@ -86,6 +86,13 @@ impl Service {
             }
         });
 
+        self.watch(RECENT_CAPTURES, |s| {
+            let recent = settings::recent_captures(&s.settings);
+            if let Some(handle) = s.tray.borrow().as_ref() {
+                handle.update(|tray| tray.recent = recent);
+            }
+        });
+
         self.update_tray();
         self.update_hold();
         self.update_autostart();
@@ -133,6 +140,7 @@ impl Service {
             let tray = MarkTray::new(
                 self.tray_tx.clone(),
                 settings::capture_delay(&self.settings),
+                settings::recent_captures(&self.settings),
             );
             match tray::spawn(tray) {
                 Ok(handle) => *self.tray.borrow_mut() = Some(handle),
@@ -173,6 +181,9 @@ impl Service {
                     eprintln!("markshot: could not save the delay: {err}");
                 }
             }
+            TrayAction::OpenFile(path) => self
+                .app
+                .activate_action("open-file", Some(&path.to_string_lossy().to_variant())),
             TrayAction::OpenFolder => self.app.activate_action("open-folder", None),
             TrayAction::Preferences => self.app.activate_action("preferences", None),
             TrayAction::Quit => self.app.activate_action("quit", None),
