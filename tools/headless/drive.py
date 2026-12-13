@@ -22,7 +22,7 @@ from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 RD = "org.gnome.Mutter.RemoteDesktop"
 KEYSYMS = {"Escape": 0xff1b, "Return": 0xff0d, "Control_L": 0xffe3, "Shift_L": 0xffe1,
-           "Alt_L": 0xffe9, "Super_L": 0xffeb, "Print": 0xff61, "BackSpace": 0xff08,
+           "Alt_L": 0xffe9, "Super_L": 0xffeb, "Print": 0xff61, "BackSpace": 0xff08, "Delete": 0xffff,
            "Left": 0xff51, "Up": 0xff52, "Right": 0xff53, "Down": 0xff54, "space": 0x20}
 BTN_LEFT, BTN_RIGHT = 0x110, 0x111
 

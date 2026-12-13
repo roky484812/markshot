@@ -6,11 +6,13 @@ use gtk::{gdk, graphene, gsk, pango};
 
 use super::model::{Annotation, Point, Shape, Style};
 
-/// The image under the annotations, needed by Blur: `texture` drawn at
-/// `bounds` (in annotation coordinates).
-pub struct Background<'a> {
-    pub texture: &'a gdk::Texture,
+/// The image under the annotations, needed by Blur and Pixelate: `texture`
+/// drawn at `bounds` (in annotation coordinates), and its mosaic for
+/// Pixelate (see [`super::mosaic`]), drawn at its own bounds.
+pub struct Background {
+    pub texture: gdk::Texture,
     pub bounds: graphene::Rect,
+    pub mosaic: Option<(gdk::Texture, graphene::Rect)>,
 }
 
 const BLUR_RADIUS: f32 = 12.0;
@@ -21,7 +23,7 @@ const SHADOW: gdk::RGBA = gdk::RGBA::new(0.0, 0.0, 0.0, 0.35);
 pub fn draw<'a>(
     snapshot: &gtk::Snapshot,
     items: impl IntoIterator<Item = &'a Annotation>,
-    background: &Background<'_>,
+    background: &Background,
     pango: &pango::Context,
 ) {
     for item in items {
@@ -32,7 +34,7 @@ pub fn draw<'a>(
 pub fn draw_one(
     snapshot: &gtk::Snapshot,
     item: &Annotation,
-    background: &Background<'_>,
+    background: &Background,
     pango: &pango::Context,
 ) {
     let style = &item.style;
@@ -41,7 +43,7 @@ pub fn draw_one(
         Shape::Highlighter(points) => {
             let mut color = style.color;
             color.set_alpha(HIGHLIGHTER_ALPHA);
-            freehand(snapshot, points, (style.width * 4.0).max(12.0), color);
+            freehand(snapshot, points, style.highlighter_width(), color);
         }
         Shape::Line(a, b) => {
             let path = builder_line(*a, *b).to_path();
@@ -68,9 +70,17 @@ pub fn draw_one(
             let area = rect(*a, *b);
             snapshot.push_clip(&area);
             snapshot.push_blur(f64::from(BLUR_RADIUS));
-            snapshot.append_texture(background.texture, &background.bounds);
+            snapshot.append_texture(&background.texture, &background.bounds);
             snapshot.pop();
             snapshot.pop();
+        }
+        Shape::Pixelate(a, b) => {
+            if let Some((mosaic, bounds)) = &background.mosaic {
+                snapshot.push_clip(&rect(*a, *b));
+                // Nearest: hard-edged blocks at any zoom.
+                snapshot.append_scaled_texture(mosaic, gsk::ScalingFilter::Nearest, bounds);
+                snapshot.pop();
+            }
         }
         Shape::Text { at, text } => {
             let layout = text_layout(pango, text, style.text_size(), true);

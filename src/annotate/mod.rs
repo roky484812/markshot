@@ -1,6 +1,5 @@
-//! Annotations ("markers"): arrows, shapes, pen, text, numbered markers, blur.
-//!
-//! Used by the region overlay now and by the editor later.
+//! Annotations ("markers") drawn on the region overlay: arrows, shapes, pen,
+//! text, numbered markers, blur and pixelate.
 
 pub mod model;
 pub mod render;
@@ -21,7 +20,7 @@ pub fn flatten(
     base: &RgbaImage,
     area: graphene::Rect,
     items: &[Annotation],
-    background: &Background<'_>,
+    background: &Background,
     pango: &pango::Context,
 ) -> Option<RgbaImage> {
     let (width, height) = base.dimensions();
@@ -53,4 +52,50 @@ pub fn flatten(
         pixels.extend_from_slice(bytes.get(y * stride..y * stride + row)?);
     }
     RgbaImage::from_raw(width, height, pixels)
+}
+
+/// `image` averaged over `block`×`block` squares, one pixel per square (the
+/// last row and column cover what is left). Drawn scaled up by `block` with
+/// nearest-neighbour filtering, it gives the Pixelate marker's mosaic.
+pub fn mosaic(image: &RgbaImage, block: u32) -> RgbaImage {
+    let block = block.max(1);
+    let (width, height) = image.dimensions();
+    let (cols, rows) = (width.div_ceil(block), height.div_ceil(block));
+    RgbaImage::from_fn(cols, rows, |col, row| {
+        let (x0, y0) = (col * block, row * block);
+        let (x1, y1) = ((x0 + block).min(width), (y0 + block).min(height));
+        let mut sum = [0u64; 4];
+        for y in y0..y1 {
+            for x in x0..x1 {
+                for (total, value) in sum.iter_mut().zip(image.get_pixel(x, y).0) {
+                    *total += u64::from(value);
+                }
+            }
+        }
+        let count = u64::from((x1 - x0) * (y1 - y0)).max(1);
+        image::Rgba(sum.map(|total| (total / count) as u8))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mosaic_averages_blocks() {
+        let image = RgbaImage::from_fn(5, 3, |x, _| {
+            if x < 2 {
+                image::Rgba([200, 0, 0, 255])
+            } else {
+                image::Rgba([0, 100, 0, 255])
+            }
+        });
+        let small = mosaic(&image, 2);
+        assert_eq!(small.dimensions(), (3, 2));
+        assert_eq!(small.get_pixel(0, 0).0, [200, 0, 0, 255]);
+        assert_eq!(small.get_pixel(1, 1).0, [0, 100, 0, 255]);
+        // The leftover last column is one pixel wide.
+        assert_eq!(small.get_pixel(2, 0).0, [0, 100, 0, 255]);
+        assert_eq!(mosaic(&image, 0).dimensions(), (5, 3));
+    }
 }

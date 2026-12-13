@@ -25,7 +25,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
 use image::RgbaImage;
 
-use crate::annotate::model::{Annotation, Document, Point, Shape, Style, Tool, WIDTHS};
+use crate::annotate::model::{Annotation, Bounds, Document, Point, Shape, Style, Tool, WIDTHS};
 use crate::annotate::render::{self, Background};
 use crate::annotate::{self};
 use crate::capture::{self, geometry, geometry::Rect, pointer::Cursor};
@@ -49,6 +49,10 @@ const LABEL_GAP: f64 = 6.0;
 const MAGNIFIER_PIXELS: u32 = 15;
 const MAGNIFIER_CELL: f32 = 10.0;
 const MAGNIFIER_OFFSET: f32 = 24.0;
+/// How far (logical px) beyond a marker's ink a click still selects it.
+const MARKER_SLACK: f64 = 4.0;
+/// Size of a Pixelate block (logical px).
+const MOSAIC_BLOCK: f64 = 10.0;
 /// Border + padding of the text entry, so typed text lines up with the result.
 const TEXT_ENTRY_INSET: f64 = 2.0;
 
@@ -153,6 +157,14 @@ struct Launcher {
     windows: Option<Vec<RectF>>,
 }
 
+/// A marker being dragged with the Select tool.
+struct MarkerDrag {
+    index: usize,
+    /// The marker as it was, to record the move as one undoable change.
+    before: Annotation,
+    from: Point,
+}
+
 /// Text being typed for a Text marker.
 struct TextEdit {
     entry: gtk::Text,
@@ -188,12 +200,17 @@ struct State {
     /// An accepted selection is being cropped; ignore further input.
     busy: bool,
     magnifier: RefCell<Option<((i64, i64), gdk::Texture)>>,
+    /// The desktop's Pixelate mosaic and where it is drawn, made on first use.
+    mosaic: RefCell<Option<(gdk::Texture, graphene::Rect)>>,
 
     tool: Tool,
     style: Style,
     doc: Document,
     /// The marker being drawn right now.
     draft: Option<Annotation>,
+    /// The marker selected with the Select tool (index into `doc`).
+    marker: Option<usize>,
+    moving: Option<MarkerDrag>,
     text: Option<TextEdit>,
     toolbar: Toolbar,
     /// The screen whose overlay currently holds the toolbar.
@@ -236,9 +253,77 @@ impl State {
         )
     }
 
-    /// Whether a drag (selecting or drawing) is in progress.
+    /// What Blur and Pixelate markers draw from. The mosaic is only made once
+    /// a Pixelate marker exists (it takes a moment on large desktops).
+    fn background(&self) -> Background {
+        let pixelates = self
+            .doc
+            .items()
+            .iter()
+            .chain(self.draft.as_ref())
+            .any(|a| matches!(a.shape, Shape::Pixelate(..)));
+        if pixelates && self.mosaic.borrow().is_none() {
+            let (px_w, px_h) = self.desktop.dimensions();
+            let per_x = f64::from(px_w) / f64::from(self.layout.width.max(1));
+            let per_y = f64::from(px_h) / f64::from(self.layout.height.max(1));
+            let block = (MOSAIC_BLOCK * per_x).round().max(1.0) as u32;
+            let small = annotate::mosaic(&self.desktop, block);
+            let bounds = graphene::Rect::new(
+                self.layout.x as f32,
+                self.layout.y as f32,
+                (f64::from(small.width() * block) / per_x) as f32,
+                (f64::from(small.height() * block) / per_y) as f32,
+            );
+            self.mosaic
+                .replace(Some((clipboard::texture(&small), bounds)));
+        }
+        Background {
+            texture: self.texture.clone(),
+            bounds: self.layout_bounds(),
+            mosaic: self.mosaic.borrow().clone(),
+        }
+    }
+
+    /// Whether a drag (selecting, drawing or moving a marker) is in progress.
     fn dragging(&self) -> bool {
-        self.selection.drag_kind().is_some() || self.draft.is_some()
+        self.selection.drag_kind().is_some() || self.draft.is_some() || self.moving.is_some()
+    }
+
+    /// Measures a Text marker's text (for selecting it).
+    fn text_measure(&self) -> impl Fn(&str, &Style) -> (f64, f64) + use<> {
+        let pango = self.screens.first().map(|s| s.view.pango_context());
+        move |text: &str, style: &Style| {
+            let Some(pango) = &pango else {
+                return (0.0, 0.0);
+            };
+            let layout = render::text_layout(pango, text, style.text_size(), true);
+            let (_, logical) = layout.pixel_extents();
+            (
+                f64::from(logical.x() + logical.width()),
+                f64::from(logical.y() + logical.height()),
+            )
+        }
+    }
+
+    /// The marker the Select tool would pick at (`x`, `y`): only inside the
+    /// selection, topmost first.
+    fn marker_at(&self, x: f64, y: f64) -> Option<usize> {
+        if self.tool != Tool::Select
+            || !self.markers_enabled()
+            || !self.selection.rect().is_some_and(|r| r.contains(x, y))
+        {
+            return None;
+        }
+        self.doc
+            .hit(Point::new(x, y), MARKER_SLACK, &self.text_measure())
+    }
+
+    /// The style the toolbar shows: the selected marker's, else the one new
+    /// markers get.
+    fn shown_style(&self) -> Style {
+        self.marker
+            .and_then(|i| self.doc.items().get(i))
+            .map_or(self.style, |a| a.style)
     }
 
     /// Region, unless the launcher is in Screen or Window mode.
@@ -296,6 +381,9 @@ impl State {
             // A whole screen or window isn't resized.
             let inside = self.selection.rect().is_some_and(|r| r.contains(x, y));
             hit = if inside { Hit::Inside } else { Hit::Outside };
+        }
+        if !matches!(hit, Hit::Handle(_)) && self.marker_at(x, y).is_some() {
+            return "move";
         }
         match (self.drawing(), hit) {
             (true, Hit::Handle(handle)) => handle.cursor(),
@@ -390,10 +478,13 @@ pub async fn select_region(
             sender: Some(sender),
             busy: false,
             magnifier: RefCell::new(None),
+            mosaic: RefCell::new(None),
             tool: Tool::Select,
             style: saved_style(settings),
             doc: Document::default(),
             draft: None,
+            marker: None,
+            moving: None,
             text: None,
             toolbar,
             toolbar_screen: Cell::new(None),
@@ -564,8 +655,22 @@ fn add_pointer_controllers(
                     return;
                 }
                 note_pointer(&mut st, gx, gy);
-                let hit = st.selection.hit(gx, gy, HIT_RADIUS);
-                if st.picks() && !(st.drawing() && hit == Hit::Inside) {
+                let mut hit = st.selection.hit(gx, gy, HIT_RADIUS);
+                if st.picks() && matches!(hit, Hit::Handle(_)) {
+                    hit = Hit::Inside; // a whole screen or window isn't resized
+                }
+                st.marker = None;
+                let marker = (hit == Hit::Inside).then(|| st.marker_at(gx, gy)).flatten();
+                if let Some(index) = marker {
+                    // Select tool on a marker: select it and drag it along.
+                    st.marker = Some(index);
+                    st.moving = Some(MarkerDrag {
+                        index,
+                        before: st.doc.items()[index].clone(),
+                        from: Point::new(gx, gy),
+                    });
+                    None
+                } else if st.picks() && !(st.drawing() && hit == Hit::Inside) {
                     // Screen and Window mode: a click picks a screen or window.
                     let picked = pick_at(&mut st, gx, gy);
                     if let Some(launcher) = st.launcher.as_mut() {
@@ -609,9 +714,15 @@ fn add_pointer_controllers(
                 }
                 let (gx, gy) = global(sx + dx, sy + dy);
                 note_pointer(&mut st, gx, gy);
-                match st.draft.as_mut() {
-                    Some(draft) => draft.extend(Point::new(gx, gy)),
-                    None => st.selection.update(gx, gy),
+                if let Some(drag) = &st.moving {
+                    let mut moved = drag.before.clone();
+                    moved.translate(gx - drag.from.x, gy - drag.from.y);
+                    let index = drag.index;
+                    st.doc.preview(index, moved);
+                } else if let Some(draft) = st.draft.as_mut() {
+                    draft.extend(Point::new(gx, gy));
+                } else {
+                    st.selection.update(gx, gy);
                 }
             }
             refresh(&shared);
@@ -626,10 +737,17 @@ fn add_pointer_controllers(
                 if st.busy {
                     return;
                 }
-                match st.draft.take() {
-                    Some(draft) if draft.is_meaningful() => st.doc.push(draft),
-                    Some(_) => {}
-                    None => st.selection.end(),
+                if let Some(drag) = st.moving.take() {
+                    // Record the whole move as one change.
+                    let moved = st.doc.items()[drag.index].clone();
+                    st.doc.preview(drag.index, drag.before);
+                    st.doc.change(drag.index, moved);
+                } else {
+                    match st.draft.take() {
+                        Some(draft) if draft.is_meaningful() => st.doc.push(draft),
+                        Some(_) => {}
+                        None => st.selection.end(),
+                    }
                 }
                 st.pointer.map(|(x, y)| st.cursor_at(x, y))
             };
@@ -778,6 +896,7 @@ fn update_desktop(st: &mut State) {
         st.texture = clipboard::texture(&desktop);
         st.desktop = desktop;
         st.magnifier.replace(None);
+        st.mosaic.replace(None);
     }
 }
 
@@ -801,6 +920,9 @@ fn on_toolbar(shared: &Shared, event: ToolbarEvent) {
         ToolbarEvent::Tool(tool) => set_tool(shared, tool),
         ToolbarEvent::Color(color) => {
             commit_text(shared);
+            if restyle(shared, |style| style.color = color) {
+                return;
+            }
             let mut st = shared.borrow_mut();
             st.style.color = color;
             let _ = st.settings.set_string(MARKER_COLOR, &color.to_str());
@@ -813,6 +935,9 @@ fn on_toolbar(shared: &Shared, event: ToolbarEvent) {
         }
         ToolbarEvent::Width(width) => {
             commit_text(shared);
+            if restyle(shared, |style| style.width = width) {
+                return;
+            }
             let mut st = shared.borrow_mut();
             st.style.width = width;
             let _ = st.settings.set_double(MARKER_WIDTH, width);
@@ -905,15 +1030,53 @@ fn set_mode(shared: &Shared, mode: LaunchMode) {
     refresh(shared);
 }
 
+/// Change the selected marker's style, if a marker is selected.
+fn restyle(shared: &Shared, change: impl FnOnce(&mut Style)) -> bool {
+    let mut st = shared.borrow_mut();
+    let Some(index) = st.marker else {
+        return false;
+    };
+    let Some(mut item) = st.doc.items().get(index).cloned() else {
+        return false;
+    };
+    change(&mut item.style);
+    st.doc.change(index, item);
+    drop(st);
+    refresh(shared);
+    true
+}
+
+/// Delete the selected marker.
+fn delete_marker(shared: &Shared) -> bool {
+    let mut st = shared.borrow_mut();
+    let Some(index) = st.marker.take() else {
+        return false;
+    };
+    st.doc.remove(index);
+    drop(st);
+    refresh(shared);
+    true
+}
+
 fn set_tool(shared: &Shared, tool: Tool) {
     commit_text(shared);
-    shared.borrow_mut().tool = tool;
+    {
+        let mut st = shared.borrow_mut();
+        st.tool = tool;
+        st.marker = None;
+    }
     refresh(shared);
 }
 
 fn history(shared: &Shared, step: fn(&mut Document) -> bool) {
     commit_text(shared);
-    if step(&mut shared.borrow_mut().doc) {
+    let mut st = shared.borrow_mut();
+    if st.moving.is_some() {
+        return;
+    }
+    if step(&mut st.doc) {
+        st.marker = None;
+        drop(st);
         refresh(shared);
     }
 }
@@ -1054,6 +1217,12 @@ fn handle_key(
     }
 
     match keyval.to_lower() {
+        gdk::Key::Escape if shared.borrow().marker.is_some() => {
+            shared.borrow_mut().marker = None;
+            refresh(shared);
+        }
+        gdk::Key::Delete | gdk::Key::KP_Delete | gdk::Key::BackSpace
+            if !shared.borrow().dragging() && delete_marker(shared) => {}
         gdk::Key::Escape => finish(shared, None),
         gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
             let copy_mode = shared.borrow().copy_mode;
@@ -1128,8 +1297,12 @@ fn refresh(shared: &Shared) {
         format!("{w} × {h}")
     });
 
-    st.toolbar
-        .sync(st.tool, &st.style, st.doc.can_undo(), st.doc.can_redo());
+    st.toolbar.sync(
+        st.tool,
+        &st.shown_style(),
+        st.doc.can_undo(),
+        st.doc.can_redo(),
+    );
     let toolbar: gtk::Widget = st.toolbar.root.clone().upcast();
     let show_toolbar = st.markers_enabled();
 
@@ -1335,10 +1508,7 @@ fn burn_in_markers(st: &State, rect: Rect, image: RgbaImage) -> RgbaImage {
         rect.width as f32,
         rect.height as f32,
     );
-    let background = Background {
-        texture: &st.texture,
-        bounds: st.layout_bounds(),
-    };
+    let background = st.background();
     match annotate::flatten(&renderer, &image, area, st.doc.items(), &background, &pango) {
         Some(marked) => marked,
         None => {
@@ -1387,10 +1557,7 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             r.width as f32,
             r.height as f32,
         ));
-        let background = Background {
-            texture: &st.texture,
-            bounds: st.layout_bounds(),
-        };
+        let background = st.background();
         render::draw(
             snapshot,
             st.doc.items().iter().chain(st.draft.as_ref()),
@@ -1398,6 +1565,9 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             &view.pango_context(),
         );
         snapshot.pop();
+        if let Some(item) = st.marker.and_then(|i| st.doc.items().get(i)) {
+            draw_marker_outline(snapshot, item.bounds(&st.text_measure()));
+        }
     }
     snapshot.restore();
 
@@ -1458,6 +1628,25 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
             (w, h),
         );
     }
+}
+
+/// Dashed outline around the selected marker (drawn in global coordinates).
+fn draw_marker_outline(snapshot: &gtk::Snapshot, bounds: Bounds) {
+    let pad = 4.0;
+    let rect = graphene::Rect::new(
+        (bounds.min.x - pad) as f32,
+        (bounds.min.y - pad) as f32,
+        (bounds.width() + 2.0 * pad) as f32,
+        (bounds.height() + 2.0 * pad) as f32,
+    );
+    let builder = gsk::PathBuilder::new();
+    builder.add_rect(&rect);
+    let path = builder.to_path();
+    // White under accent dashes: visible on any background.
+    snapshot.append_stroke(&path, &gsk::Stroke::new(1.5), &WHITE);
+    let dashes = gsk::Stroke::new(1.5);
+    dashes.set_dash(&[5.0, 4.0]);
+    snapshot.append_stroke(&path, &dashes, &ACCENT);
 }
 
 fn draw_handle(snapshot: &gtk::Snapshot, x: f32, y: f32) {

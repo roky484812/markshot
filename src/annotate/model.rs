@@ -1,6 +1,7 @@
 //! Annotation data: tools, shapes and the undo/redo history.
 //!
-//! Pure data, no drawing; shared by the region overlay and (later) the editor.
+//! Pure data, no drawing. Text size is measured by the caller (it needs
+//! Pango), through a `measure(text, style) -> (width, height)` function.
 //! Coordinates are in whatever space the caller works in. The overlay uses
 //! global logical desktop coordinates and the renderer applies a transform.
 
@@ -20,9 +21,60 @@ impl Point {
     pub fn distance(self, other: Point) -> f64 {
         (self.x - other.x).hypot(self.y - other.y)
     }
+
+    pub fn offset(self, dx: f64, dy: f64) -> Point {
+        Point::new(self.x + dx, self.y + dy)
+    }
 }
 
-/// The active tool. `Select` moves and resizes the selection; the rest draw.
+/// Distance from `p` to the segment `a`–`b`.
+fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length2 = dx * dx + dy * dy;
+    if length2 == 0.0 {
+        return p.distance(a);
+    }
+    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / length2).clamp(0.0, 1.0);
+    p.distance(Point::new(a.x + t * dx, a.y + t * dy))
+}
+
+/// An axis-aligned box, `min` top-left and `max` bottom-right.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bounds {
+    pub min: Point,
+    pub max: Point,
+}
+
+impl Bounds {
+    fn of(a: Point, b: Point) -> Self {
+        Self {
+            min: Point::new(a.x.min(b.x), a.y.min(b.y)),
+            max: Point::new(a.x.max(b.x), a.y.max(b.y)),
+        }
+    }
+
+    fn grow(self, by: f64) -> Self {
+        Self {
+            min: self.min.offset(-by, -by),
+            max: self.max.offset(by, by),
+        }
+    }
+
+    pub fn contains(&self, p: Point) -> bool {
+        (self.min.x..=self.max.x).contains(&p.x) && (self.min.y..=self.max.y).contains(&p.y)
+    }
+
+    pub fn width(&self) -> f64 {
+        self.max.x - self.min.x
+    }
+
+    pub fn height(&self) -> f64 {
+        self.max.y - self.min.y
+    }
+}
+
+/// The active tool. `Select` moves and resizes the selection, and selects and
+/// moves markers; the rest draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
     Select,
@@ -35,10 +87,11 @@ pub enum Tool {
     Text,
     Number,
     Blur,
+    Pixelate,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 10] = [
+    pub const ALL: [Tool; 11] = [
         Tool::Select,
         Tool::Pen,
         Tool::Highlighter,
@@ -49,11 +102,12 @@ impl Tool {
         Tool::Text,
         Tool::Number,
         Tool::Blur,
+        Tool::Pixelate,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => "Select Area",
+            Tool::Select => "Select",
             Tool::Pen => "Pen",
             Tool::Highlighter => "Highlighter",
             Tool::Line => "Line",
@@ -63,6 +117,7 @@ impl Tool {
             Tool::Text => "Text",
             Tool::Number => "Numbered Marker",
             Tool::Blur => "Blur",
+            Tool::Pixelate => "Pixelate",
         }
     }
 
@@ -79,6 +134,7 @@ impl Tool {
             Tool::Text => 'T',
             Tool::Number => 'N',
             Tool::Blur => 'B',
+            Tool::Pixelate => 'X',
         }
     }
 
@@ -100,6 +156,7 @@ impl Tool {
             Tool::Text => "markshot-text-symbolic",
             Tool::Number => "markshot-number-symbolic",
             Tool::Blur => "markshot-blur-symbolic",
+            Tool::Pixelate => "markshot-pixelate-symbolic",
         }
     }
 
@@ -150,6 +207,11 @@ impl Style {
     pub fn marker_radius(&self) -> f64 {
         9.0 + self.width * 1.5
     }
+
+    /// Stroke width of the highlighter (much wider than the pen).
+    pub fn highlighter_width(&self) -> f64 {
+        (self.width * 4.0).max(12.0)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,6 +223,7 @@ pub enum Shape {
     Rectangle(Point, Point),
     Ellipse(Point, Point),
     Blur(Point, Point),
+    Pixelate(Point, Point),
     Text { at: Point, text: String },
     Number { at: Point, value: u32 },
 }
@@ -188,6 +251,7 @@ impl Annotation {
             Tool::Rectangle => Shape::Rectangle(at, at),
             Tool::Ellipse => Shape::Ellipse(at, at),
             Tool::Blur => Shape::Blur(at, at),
+            Tool::Pixelate => Shape::Pixelate(at, at),
             Tool::Number => Shape::Number {
                 at,
                 value: next_number,
@@ -212,7 +276,8 @@ impl Annotation {
             | Shape::Arrow(_, end)
             | Shape::Rectangle(_, end)
             | Shape::Ellipse(_, end)
-            | Shape::Blur(_, end) => *end = to,
+            | Shape::Blur(_, end)
+            | Shape::Pixelate(_, end) => *end = to,
             Shape::Number { at, .. } => *at = to,
             Shape::Text { .. } => {}
         }
@@ -223,20 +288,138 @@ impl Annotation {
         match &self.shape {
             Shape::Pen(points) | Shape::Highlighter(points) => !points.is_empty(),
             Shape::Line(a, b) | Shape::Arrow(a, b) => a.distance(*b) >= MIN_SIZE,
-            Shape::Rectangle(a, b) | Shape::Ellipse(a, b) | Shape::Blur(a, b) => {
+            Shape::Rectangle(a, b)
+            | Shape::Ellipse(a, b)
+            | Shape::Blur(a, b)
+            | Shape::Pixelate(a, b) => {
                 (a.x - b.x).abs() >= MIN_SIZE && (a.y - b.y).abs() >= MIN_SIZE
             }
             Shape::Text { text, .. } => !text.trim().is_empty(),
             Shape::Number { .. } => true,
         }
     }
+
+    /// Move the whole marker by (`dx`, `dy`).
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        let shift = |p: &mut Point| *p = p.offset(dx, dy);
+        match &mut self.shape {
+            Shape::Pen(points) | Shape::Highlighter(points) => points.iter_mut().for_each(shift),
+            Shape::Line(a, b)
+            | Shape::Arrow(a, b)
+            | Shape::Rectangle(a, b)
+            | Shape::Ellipse(a, b)
+            | Shape::Blur(a, b)
+            | Shape::Pixelate(a, b) => {
+                shift(a);
+                shift(b);
+            }
+            Shape::Text { at, .. } | Shape::Number { at, .. } => shift(at),
+        }
+    }
+
+    /// The box the marker covers, including its stroke. `measure` gives the
+    /// size of a text marker's text.
+    pub fn bounds(&self, measure: &dyn Fn(&str, &Style) -> (f64, f64)) -> Bounds {
+        let half = self.style.width / 2.0;
+        match &self.shape {
+            Shape::Pen(points) | Shape::Highlighter(points) => {
+                let half = match self.shape {
+                    Shape::Highlighter(_) => self.style.highlighter_width() / 2.0,
+                    _ => half,
+                };
+                let first = points.first().copied().unwrap_or(Point::new(0.0, 0.0));
+                points
+                    .iter()
+                    .fold(Bounds::of(first, first), |b, p| Bounds {
+                        min: Point::new(b.min.x.min(p.x), b.min.y.min(p.y)),
+                        max: Point::new(b.max.x.max(p.x), b.max.y.max(p.y)),
+                    })
+                    .grow(half)
+            }
+            Shape::Line(a, b)
+            | Shape::Arrow(a, b)
+            | Shape::Rectangle(a, b)
+            | Shape::Ellipse(a, b) => Bounds::of(*a, *b).grow(half),
+            Shape::Blur(a, b) | Shape::Pixelate(a, b) => Bounds::of(*a, *b),
+            Shape::Text { at, text } => {
+                let (w, h) = measure(text, &self.style);
+                Bounds::of(*at, at.offset(w, h))
+            }
+            Shape::Number { at, .. } => {
+                let r = self.style.marker_radius();
+                Bounds::of(at.offset(-r, -r), at.offset(r, r))
+            }
+        }
+    }
+
+    /// Whether `p` is on the marker, allowing `slack` around thin lines.
+    /// Outlines (rectangle, ellipse) are hit on their edge only, so the area
+    /// inside them can still be dragged; filled areas anywhere.
+    pub fn hit(&self, p: Point, slack: f64, measure: &dyn Fn(&str, &Style) -> (f64, f64)) -> bool {
+        let reach = self.style.width / 2.0 + slack;
+        match &self.shape {
+            Shape::Pen(points) | Shape::Highlighter(points) => {
+                let reach = match self.shape {
+                    Shape::Highlighter(_) => self.style.highlighter_width() / 2.0 + slack,
+                    _ => reach,
+                };
+                match points.as_slice() {
+                    [] => false,
+                    [only] => p.distance(*only) <= reach,
+                    _ => points
+                        .windows(2)
+                        .any(|w| segment_distance(p, w[0], w[1]) <= reach),
+                }
+            }
+            Shape::Line(a, b) | Shape::Arrow(a, b) => segment_distance(p, *a, *b) <= reach,
+            Shape::Rectangle(a, b) => {
+                let r = Bounds::of(*a, *b);
+                let corners = [
+                    r.min,
+                    Point::new(r.max.x, r.min.y),
+                    r.max,
+                    Point::new(r.min.x, r.max.y),
+                ];
+                (0..4).any(|i| segment_distance(p, corners[i], corners[(i + 1) % 4]) <= reach)
+            }
+            Shape::Ellipse(a, b) => {
+                let r = Bounds::of(*a, *b);
+                let (rx, ry) = (r.width() / 2.0, r.height() / 2.0);
+                if rx <= 0.0 || ry <= 0.0 {
+                    return segment_distance(p, *a, *b) <= reach;
+                }
+                let (cx, cy) = (r.min.x + rx, r.min.y + ry);
+                // Radial distance, scaled back to pixels: exact on circles,
+                // close enough on ellipses.
+                let t = ((p.x - cx) / rx).hypot((p.y - cy) / ry);
+                (t - 1.0).abs() * rx.min(ry) <= reach
+            }
+            Shape::Blur(..) | Shape::Pixelate(..) | Shape::Text { .. } => {
+                self.bounds(measure).grow(slack).contains(p)
+            }
+            Shape::Number { at, .. } => p.distance(*at) <= self.style.marker_radius() + slack,
+        }
+    }
 }
 
-/// The annotations with an undo/redo history.
+/// One undoable change to the markers.
+#[derive(Debug, Clone, PartialEq)]
+enum Edit {
+    Add(usize, Annotation),
+    Remove(usize, Annotation),
+    Change {
+        index: usize,
+        before: Annotation,
+        after: Annotation,
+    },
+}
+
+/// The markers with an undo/redo history of edits (add, remove, change).
 #[derive(Debug, Clone, Default)]
 pub struct Document {
     items: Vec<Annotation>,
-    undone: Vec<Annotation>,
+    undo: Vec<Edit>,
+    redo: Vec<Edit>,
 }
 
 impl Document {
@@ -248,38 +431,98 @@ impl Document {
         self.items.is_empty()
     }
 
-    /// Add an annotation; this clears the redo history.
+    fn record(&mut self, edit: Edit) {
+        self.undo.push(edit);
+        self.redo.clear();
+    }
+
+    /// Add a marker on top.
     pub fn push(&mut self, annotation: Annotation) {
-        self.items.push(annotation);
-        self.undone.clear();
+        self.items.push(annotation.clone());
+        self.record(Edit::Add(self.items.len() - 1, annotation));
+    }
+
+    /// Delete marker `index`.
+    pub fn remove(&mut self, index: usize) -> bool {
+        if index >= self.items.len() {
+            return false;
+        }
+        let item = self.items.remove(index);
+        self.record(Edit::Remove(index, item));
+        true
+    }
+
+    /// Replace marker `index` with `after` (no history if nothing changed).
+    pub fn change(&mut self, index: usize, after: Annotation) -> bool {
+        let Some(item) = self.items.get_mut(index) else {
+            return false;
+        };
+        if *item == after {
+            return false;
+        }
+        let before = std::mem::replace(item, after.clone());
+        self.record(Edit::Change {
+            index,
+            before,
+            after,
+        });
+        true
+    }
+
+    /// Show `item` as marker `index` without recording it (while dragging);
+    /// finish with [`Document::change`] from the original, or restore it.
+    pub fn preview(&mut self, index: usize, item: Annotation) {
+        if let Some(slot) = self.items.get_mut(index) {
+            *slot = item;
+        }
     }
 
     pub fn undo(&mut self) -> bool {
-        match self.items.pop() {
-            Some(item) => {
-                self.undone.push(item);
-                true
+        let Some(edit) = self.undo.pop() else {
+            return false;
+        };
+        match &edit {
+            Edit::Add(index, _) => {
+                self.items.remove(*index);
             }
-            None => false,
+            Edit::Remove(index, item) => self.items.insert(*index, item.clone()),
+            Edit::Change { index, before, .. } => self.items[*index] = before.clone(),
         }
+        self.redo.push(edit);
+        true
     }
 
     pub fn redo(&mut self) -> bool {
-        match self.undone.pop() {
-            Some(item) => {
-                self.items.push(item);
-                true
+        let Some(edit) = self.redo.pop() else {
+            return false;
+        };
+        match &edit {
+            Edit::Add(index, item) => self.items.insert(*index, item.clone()),
+            Edit::Remove(index, _) => {
+                self.items.remove(*index);
             }
-            None => false,
+            Edit::Change { index, after, .. } => self.items[*index] = after.clone(),
         }
+        self.undo.push(edit);
+        true
     }
 
     pub fn can_undo(&self) -> bool {
-        !self.items.is_empty()
+        !self.undo.is_empty()
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.undone.is_empty()
+        !self.redo.is_empty()
+    }
+
+    /// The topmost marker at `p`, if any.
+    pub fn hit(
+        &self,
+        p: Point,
+        slack: f64,
+        measure: &dyn Fn(&str, &Style) -> (f64, f64),
+    ) -> Option<usize> {
+        self.items.iter().rposition(|a| a.hit(p, slack, measure))
     }
 
     /// The value for the next numbered marker (1, 2, 3…).
@@ -377,6 +620,130 @@ mod tests {
         doc.push(line(3.0));
         assert!(!doc.can_redo());
         assert_eq!(doc.items()[1], line(3.0));
+    }
+
+    /// Text is 10 px per character and 20 px high.
+    fn measure(text: &str, _: &Style) -> (f64, f64) {
+        (text.chars().count() as f64 * 10.0, 20.0)
+    }
+
+    fn shape(shape: Shape) -> Annotation {
+        Annotation {
+            shape,
+            style: Style::default(),
+        }
+    }
+
+    #[test]
+    fn markers_are_hit_on_their_ink() {
+        let line = shape(Shape::Arrow(p(0.0, 0.0), p(100.0, 0.0)));
+        assert!(line.hit(p(50.0, 3.0), 2.0, &measure));
+        assert!(!line.hit(p(50.0, 10.0), 2.0, &measure));
+        assert!(!line.hit(p(110.0, 0.0), 2.0, &measure));
+
+        // Outlines: the edge, not the middle.
+        let rect = shape(Shape::Rectangle(p(0.0, 0.0), p(100.0, 50.0)));
+        assert!(rect.hit(p(100.0, 25.0), 2.0, &measure));
+        assert!(!rect.hit(p(50.0, 25.0), 2.0, &measure));
+        let circle = shape(Shape::Ellipse(p(0.0, 0.0), p(100.0, 100.0)));
+        assert!(circle.hit(p(50.0, 1.0), 2.0, &measure));
+        assert!(!circle.hit(p(50.0, 50.0), 2.0, &measure));
+        assert!(
+            !circle.hit(p(2.0, 2.0), 2.0, &measure),
+            "outside the corner"
+        );
+
+        // Areas: anywhere inside.
+        let blur = shape(Shape::Pixelate(p(10.0, 10.0), p(60.0, 60.0)));
+        assert!(blur.hit(p(30.0, 30.0), 0.0, &measure));
+        assert!(!blur.hit(p(70.0, 30.0), 2.0, &measure));
+
+        let text = shape(Shape::Text {
+            at: p(0.0, 0.0),
+            text: "hello".into(),
+        });
+        assert!(text.hit(p(45.0, 15.0), 0.0, &measure));
+        assert!(!text.hit(p(55.0, 15.0), 0.0, &measure));
+
+        let pen = shape(Shape::Pen(vec![p(0.0, 0.0), p(10.0, 10.0), p(20.0, 0.0)]));
+        assert!(pen.hit(p(15.0, 5.0), 1.0, &measure));
+        assert!(!pen.hit(p(10.0, 0.0), 1.0, &measure));
+
+        let number = shape(Shape::Number {
+            at: p(0.0, 0.0),
+            value: 1,
+        });
+        assert!(number.hit(p(10.0, 10.0), 0.0, &measure));
+    }
+
+    #[test]
+    fn translate_and_bounds() {
+        let mut pen = shape(Shape::Pen(vec![p(0.0, 0.0), p(10.0, 20.0)]));
+        pen.translate(5.0, -5.0);
+        assert_eq!(pen.shape, Shape::Pen(vec![p(5.0, -5.0), p(15.0, 15.0)]));
+        let b = pen.bounds(&measure);
+        assert_eq!((b.min, b.max), (p(3.0, -7.0), p(17.0, 17.0)));
+
+        let mut text = shape(Shape::Text {
+            at: p(1.0, 1.0),
+            text: "ab".into(),
+        });
+        text.translate(1.0, 1.0);
+        let b = text.bounds(&measure);
+        assert_eq!((b.min, b.max), (p(2.0, 2.0), p(22.0, 22.0)));
+    }
+
+    #[test]
+    fn topmost_marker_wins() {
+        let mut doc = Document::default();
+        doc.push(shape(Shape::Blur(p(0.0, 0.0), p(50.0, 50.0))));
+        doc.push(shape(Shape::Blur(p(25.0, 25.0), p(75.0, 75.0))));
+        assert_eq!(doc.hit(p(30.0, 30.0), 0.0, &measure), Some(1));
+        assert_eq!(doc.hit(p(10.0, 10.0), 0.0, &measure), Some(0));
+        assert_eq!(doc.hit(p(90.0, 90.0), 0.0, &measure), None);
+    }
+
+    #[test]
+    fn remove_and_change_are_undoable() {
+        let line = |x| shape(Shape::Line(p(0.0, 0.0), p(x, 0.0)));
+        let mut doc = Document::default();
+        doc.push(line(1.0));
+        doc.push(line(2.0));
+        doc.push(line(3.0));
+
+        assert!(doc.remove(1));
+        assert_eq!(doc.items(), &[line(1.0), line(3.0)]);
+        assert!(doc.change(0, line(9.0)));
+        assert!(!doc.change(0, line(9.0)), "no-op changes aren't recorded");
+        assert!(!doc.change(5, line(9.0)));
+        assert_eq!(doc.items(), &[line(9.0), line(3.0)]);
+
+        assert!(doc.undo());
+        assert_eq!(doc.items(), &[line(1.0), line(3.0)]);
+        assert!(doc.undo());
+        assert_eq!(doc.items(), &[line(1.0), line(2.0), line(3.0)]);
+        assert!(doc.redo());
+        assert!(doc.redo());
+        assert_eq!(doc.items(), &[line(9.0), line(3.0)]);
+        assert!(!doc.redo());
+    }
+
+    #[test]
+    fn dragging_previews_then_records_once() {
+        let line = |x| shape(Shape::Line(p(0.0, 0.0), p(x, 0.0)));
+        let mut doc = Document::default();
+        doc.push(line(1.0));
+        let before = doc.items()[0].clone();
+        doc.preview(0, line(5.0));
+        doc.preview(0, line(8.0));
+        let after = doc.items()[0].clone();
+        doc.preview(0, before);
+        assert!(doc.change(0, after));
+        assert!(doc.undo());
+        assert_eq!(doc.items(), &[line(1.0)]);
+        assert!(doc.undo());
+        assert!(doc.is_empty());
+        assert!(!doc.can_undo());
     }
 
     #[test]
