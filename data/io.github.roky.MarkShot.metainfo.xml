@@ -24,6 +24,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.2" date="2026-12-13">
+      <description>
+        <p>With a capture delay set, markers can be drawn right after selecting and carry over past the countdown.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-13">
       <description>
         <p>With a capture delay set, markers can be drawn after the countdown.</p>
