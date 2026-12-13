@@ -1,3 +1,12 @@
+markshot (1.1.0-1) unstable; urgency=medium
+
+  * Copy Text (Ctrl+T, markshot --extract-text): read the text in a
+    selection with tesseract and copy it. Suggests tesseract-ocr.
+  * Pin (Ctrl+P): keep a selection on screen in a small window that can be
+    moved, zoomed, copied and closed.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 13 Dec 2026 16:20:00 +0600
+
 markshot (1.0.0-1) unstable; urgency=medium
 
   * First stable release.
