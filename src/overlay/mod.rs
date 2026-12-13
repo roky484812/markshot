@@ -91,9 +91,11 @@ pub struct Delayed {
     pub scale: Option<f64>,
     pub action: Action,
     pub delay: u32,
-    /// Region mode: after the countdown, open the selection again on the new
-    /// screenshot (with this area selected) so markers can be drawn.
-    pub region: bool,
+    /// After the countdown, open the selection again on the new screenshot
+    /// (with this area selected and these markers) to finish marking up.
+    /// Set for Region mode, or when markers were drawn.
+    pub reopen: bool,
+    pub markers: Document,
 }
 
 /// How the overlay ended (cancelling gives `None`).
@@ -120,6 +122,8 @@ pub struct Options {
     pub windows: Option<Vec<Rect>>,
     /// An area to start with selected (global logical).
     pub selection: Option<Rect>,
+    /// Markers to start with (drawn before a delay).
+    pub markers: Document,
 }
 
 thread_local! {
@@ -318,10 +322,7 @@ impl State {
     /// The marker the Select tool would pick at (`x`, `y`): only inside the
     /// selection, topmost first.
     fn marker_at(&self, x: f64, y: f64) -> Option<usize> {
-        if self.tool != Tool::Select
-            || !self.markers_enabled()
-            || !self.selection.rect().is_some_and(|r| r.contains(x, y))
-        {
+        if self.tool != Tool::Select || !self.selection.rect().is_some_and(|r| r.contains(x, y)) {
             return None;
         }
         self.doc
@@ -353,16 +354,9 @@ impl State {
         self.launcher.as_ref().map_or(0, |l| l.delay)
     }
 
-    /// Markers belong to the frozen image, so a delayed capture (which grabs
-    /// the screen again later) hides them here; a region opens again after
-    /// the countdown with markers.
-    fn markers_enabled(&self) -> bool {
-        self.delay() == 0
-    }
-
     /// Whether marker tools can be used now.
     fn drawing_possible(&self) -> bool {
-        self.selection.rect().is_some() && self.markers_enabled()
+        self.selection.rect().is_some()
     }
 
     /// Whether a click inside the selection draws (rather than moving it).
@@ -421,6 +415,7 @@ pub async fn select_region(
         cursor,
         windows,
         selection,
+        markers,
     } = options;
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
@@ -493,7 +488,7 @@ pub async fn select_region(
             mosaic: RefCell::new(None),
             tool: Tool::Select,
             style: saved_style(settings),
-            doc: Document::default(),
+            doc: markers,
             draft: None,
             marker: None,
             moving: None,
@@ -1313,7 +1308,6 @@ fn refresh(shared: &Shared) {
         st.doc.can_redo(),
     );
     let toolbar: gtk::Widget = st.toolbar.root.clone().upcast();
-    let show_toolbar = st.markers_enabled();
 
     // The launcher panel: bottom centre of its screen, out of the way while
     // a selection is dragged.
@@ -1379,7 +1373,7 @@ fn refresh(shared: &Shared) {
                     screen.overlay.add_overlay(&toolbar);
                     st.toolbar_screen.set(Some(i));
                 }
-                toolbar.set_visible(show_toolbar);
+                toolbar.set_visible(true);
                 let (width, height) = natural_size(&toolbar);
                 let (x, y) =
                     region::place_toolbar(&r, width, height, &screen.area, BAR_MARGIN, &bar);
@@ -1449,14 +1443,15 @@ fn accept(shared: &Shared, action: Action) {
             Action::Text | Action::Pin => 0,
         };
         if delay > 0 {
-            // Grab again after the countdown; a region then opens again for
-            // markers (see markers_enabled).
+            // Grab again after the countdown, then open the selection again
+            // with the markers drawn so far.
             let delayed = Delayed {
                 rect,
                 scale: st.native_scale(&r),
                 action,
                 delay,
-                region: st.mode() == LaunchMode::Region,
+                reopen: st.mode() == LaunchMode::Region || !st.doc.is_empty(),
+                markers: st.doc.clone(),
             };
             drop(st);
             finish(shared, Some(Outcome::Delayed(delayed)));
@@ -1564,7 +1559,6 @@ fn draw(st: &State, index: usize, view: &RegionView, snapshot: &gtk::Snapshot) {
     snapshot.translate(&graphene::Point::new(-area.x as f32, -area.y as f32));
     snapshot.append_texture(&st.texture, &st.layout_bounds());
     if let Some(r) = st.selection.rect()
-        && st.markers_enabled()
         && (!st.doc.is_empty() || st.draft.is_some())
     {
         snapshot.push_clip(&graphene::Rect::new(

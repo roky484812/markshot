@@ -112,7 +112,9 @@ pub fn show(app: &adw::Application, image: &RgbaImage) {
         });
     }
     window.add_controller(right);
-    window.connect_destroy(move |_| popover.unparent());
+    // The window's destroy comes too late: GTK warns about a picture
+    // finalised with a child left.
+    picture.connect_destroy(move |_| popover.unparent());
 
     // Scroll to zoom.
     let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);

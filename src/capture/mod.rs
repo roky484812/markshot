@@ -142,6 +142,7 @@ async fn run_launcher(
         cursor: Some(pointer::Cursor::load()),
         windows,
         selection: None,
+        markers: Default::default(),
     };
     match overlay::select_region(app, settings, desktop, options).await {
         None => Ok(()),
@@ -164,6 +165,7 @@ pub fn extract_text(app: &adw::Application, settings: &gio::Settings) {
                 cursor: None,
                 windows: None,
                 selection: None,
+                markers: Default::default(),
             };
             match overlay::select_region(&app, &settings, desktop, options).await {
                 None => Ok(()),
@@ -336,15 +338,16 @@ async fn capture_later(
     let cursor = settings
         .boolean(INCLUDE_POINTER)
         .then(pointer::Cursor::load);
-    if delayed.region {
-        // Show the new screenshot with the same area selected, so markers
-        // can be drawn before saving.
+    if delayed.reopen {
+        // Show the new screenshot with the same area selected and the
+        // markers drawn before the delay, to finish marking up.
         let options = overlay::Options {
             default: delayed.action,
             launcher: false,
             cursor,
             windows: None,
             selection: Some(delayed.rect),
+            markers: delayed.markers,
         };
         return match overlay::select_region(app, settings, desktop, options).await {
             None => Ok(()),
@@ -394,6 +397,7 @@ async fn run(
                 cursor,
                 windows: None,
                 selection: None,
+                markers: Default::default(),
             };
             match overlay::select_region(app, settings, desktop, options).await {
                 None => Ok(()), // cancelled

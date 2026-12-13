@@ -107,9 +107,9 @@ The same actions are available from the command line: `markshot --launcher`,
 After selecting a region, draw on it before capturing. There is no separate
 editor: markers exist only while the region is selected, so Screen and Window
 captures, and files already saved, can't be annotated. With a delay set in the
-launcher, the marker toolbar is hidden until the countdown ends; the selection
-then opens again on the new screenshot, with the same area selected, ready for
-markers.
+launcher, you can draw markers before the countdown; afterwards the selection
+opens again on the new screenshot, with the same area and your markers, so you
+can adjust them before saving.
 
 | Key | Tool |
 |---|---|
