@@ -12,7 +12,7 @@
     <p>
       MarkShot is a screenshot tool inspired by KDE Spectacle. Capture a region,
       a screen or a window, copy it straight to the clipboard, or annotate it
-      with arrows, shapes, text and blur before saving.
+      with arrows, shapes, text and pixelation before saving.
     </p>
   </description>
   <launchable type="desktop-id">io.github.roky.MarkShot.desktop</launchable>
@@ -21,6 +21,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.1" date="2026-12-13">
+      <description>
+        <p>The Blur marker is removed; Pixelate does the same job.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-13">
       <description>
         <p>Markers can be selected, moved, deleted and restyled, with undo, and a new Pixelate marker hides details. The notification's Annotate button is gone.</p>
