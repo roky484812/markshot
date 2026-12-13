@@ -1092,6 +1092,12 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
   secret (`APT_SIGNING_KEY`) exists. Creating the key and turning on Pages
   is left to the owner.
 
+  Done 2026-12-13 on branch `feat/apt-repo` (no version bump: nothing in the
+  package changes). Tested locally with a throwaway key: a clean `debian:13`
+  container added the repository with `signed-by`, installed 1.0.0,
+  upgraded to 1.2.0 with apt, and refused the repository once `InRelease`
+  was tampered with. The workflow itself runs only on GitHub.
+
 One branch per feature (`feat/ocr` …), tagged `v1.x.0`.
 
 ---

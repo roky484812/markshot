@@ -229,6 +229,27 @@ Pushing a tag `vX.Y.Z` (matching the version in `Cargo.toml`) makes GitHub
 Actions build the amd64 and arm64 packages and attach them to a GitHub
 Release.
 
+### APT repository (optional)
+
+After each release, `.github/workflows/apt-repo.yml` can publish every
+released package as a signed APT repository on GitHub Pages, so users get
+updates with `apt upgrade`. It stays off until the repository owner:
+
+1. creates a signing key and stores it as the secret `APT_SIGNING_KEY`:
+
+   ```sh
+   export GNUPGHOME=$(mktemp -d)
+   gpg --batch --passphrase '' --quick-gen-key "MarkShot APT <you@example.com>" ed25519 sign 3y
+   gpg --armor --export-secret-keys | gh secret set APT_SIGNING_KEY
+   ```
+
+   (keep a backup of that key; a new key means users must re-import it);
+2. sets **Settings → Pages → Source** to **GitHub Actions**.
+
+Users then follow the instructions on the Pages site
+(`https://<owner>.github.io/markshot/`). `packaging/apt-repo.sh` builds the
+same repository locally (`GPG_KEY_ID=… packaging/apt-repo.sh out dist/*.deb`).
+
 `make deb-local` builds the `.deb` against the host's libraries; that package
 installs only on the same distro version or newer.
 
