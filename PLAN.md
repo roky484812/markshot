@@ -3,8 +3,8 @@
 A standalone desktop app (**not** a GNOME Shell extension), written in **Rust**,
 that recreates the KDE Spectacle workflow: a tray icon in the top bar, a
 launcher opened by a shortcut (like GNOME's native `Print` screenshot UI),
-region / screen / window capture, Quick Copy straight to the clipboard, an
-annotation editor and save / copy / share actions.
+region / screen / window capture, Quick Copy straight to the clipboard,
+markers drawn right on the selection and save / copy / share actions.
 
 **Deliverable:** `make deb` produces **one file** —
 `dist/markshot_<version>-1_amd64.deb` — installed with
@@ -61,17 +61,17 @@ annotation editor and save / copy / share actions.
 | Rectangular region (frozen screen, resize handles, magnifier) | ✅ | 3 |
 | All screens / Current screen | ✅ | 2 |
 | Active window / Window under cursor | ✅ (GNOME: optional helper, see §2.4) | 6 |
-| **Quick Copy**: clipboard only, no file, no editor | ✅ | 2, 3 & 5 |
+| **Quick Copy**: clipboard only, no file | ✅ | 2, 3 & 5 |
 | **Copy button beside Capture** on the selection's action bar | ✅ | 3 |
 | **Launcher opened by one shortcut** (like native `Print`) | ✅ | 5 |
 | Global shortcuts (Print takeover, Ctrl+Print, …) | ✅ | 5 |
 | Capture delay + countdown | ✅ | 4 |
 | Include mouse pointer | ⚠️ limited on Wayland (see §2.5) | 4 |
 | Remember last region | ✅ | 3 |
-| Annotate: arrow, line, rect, ellipse, pen, highlighter, text, number stamps, blur/pixelate, crop, undo/redo | ✅ | 7 |
-| Save / Save As / auto-save / filename template / PNG·JPG·WebP | ✅ | 2 & 8 |
-| Open with… / drag image out / copy file path | ✅ | 8 |
-| Notification with Open / Show in Folder / Annotate | ✅ | 2 |
+| Markers on the selection: arrow, line, rect, ellipse, pen, highlighter, text, number stamps, blur, pixelate, undo/redo; select, move, delete and restyle a marker | ✅ (no separate editor window) | 4 & 8 |
+| Auto-save / filename template / PNG·JPG·WebP | ✅ | 2 & 9 |
+| Open / Show in Folder / copy file path | ✅ | 2 & 9 |
+| Notification with Open / Show in Folder | ✅ | 2 |
 | Screen recording | ✅ via portal + GStreamer | 9 |
 | OCR, pin to screen | optional | 11 |
 
@@ -82,7 +82,7 @@ annotation editor and save / copy / share actions.
 ```
                         ┌───────────────────────────────┐
   GNOME custom keys ───▶│ markshot --launcher / --region│  (same binary; forwards the
-  tray menu clicks  ───▶│  --copy-region / --editor f…  │   request to the running
+  tray menu clicks  ───▶│  --copy-region / --screen …   │   request to the running
                         └──────────────┬────────────────┘   instance via GApplication D-Bus)
                                        ▼
 ┌──────────── markshot (resident background service, adw::Application) ──────────┐
@@ -90,11 +90,11 @@ annotation editor and save / copy / share actions.
 │   CaptureService ── backends: PortalBackend (ashpd, default) ·                  │
 │                               GnomeHelperBackend (zbus) · X11Backend (x11rb)    │
 │   Overlay (fullscreen frozen window per monitor)                                │
-│     ├─ RegionSelector + ActionBar  [Capture][Copy][Annotate][✕]                 │
-│     ├─ LauncherBar  [Region][Screen][Window] … (Capture)(Copy)(Annotate)        │
+│     ├─ RegionSelector + ActionBar  [Capture][Copy][✕] + marker toolbar         │
+│     ├─ LauncherBar  [Region][Screen][Window] … (Capture)(Copy)                   │
 │     └─ Countdown                                                                │
 │   Output: encode (image) · save · clipboard (gdk4) · gio::Notification          │
-│   EditorWindow (gtk4 + cairo)   PreferencesDialog (adw)                         │
+│   PreferencesDialog (adw)                                                       │
 │   ShortcutManager (GNOME custom keybindings · GlobalShortcuts portal)           │
 │                                                                                 │
 │  tray thread (ksni) ──async-channel──▶ main thread actions                      │
@@ -206,7 +206,7 @@ markshot/                                    ← git repo root
 │   │   ├── mod.rs
 │   │   ├── window.rs                        ← fullscreen frozen window per monitor
 │   │   ├── region.rs                        ← selection, handles, keyboard, magnifier
-│   │   ├── action_bar.rs                    ← [Capture][Copy][Annotate][✕]
+│   │   ├── action_bar.rs                    ← [Capture][Copy][✕]
 │   │   ├── launcher_bar.rs                  ← mode panel (Region/Screen/Window…)
 │   │   └── countdown.rs
 │   ├── output/
@@ -221,10 +221,10 @@ markshot/                                    ← git repo root
 │   │   ├── gnome.rs                         ← writes GNOME custom keybindings
 │   │   ├── portal.rs                        ← GlobalShortcuts portal (KDE etc.)
 │   │   └── takeover.rs                      ← back up / restore GNOME Print keys
-│   ├── editor/
-│   │   ├── mod.rs  window.rs  canvas.rs  history.rs  export.rs
-│   │   └── tools/ (mod.rs arrow.rs line.rs rect.rs ellipse.rs freehand.rs
-│   │              highlighter.rs text.rs counter.rs blur.rs crop.rs)
+│   ├── annotate/
+│   │   ├── mod.rs                           ← flatten markers into the capture
+│   │   ├── model.rs                         ← tools, shapes, hit-testing, undo/redo (unit-tested)
+│   │   └── render.rs                        ← GTK render nodes (paths, text, blur, pixelate)
 │   ├── recorder/                            ← phase 10 (feature "recording")
 │   │   ├── mod.rs
 │   │   ├── screencast.rs                    ← ashpd ScreenCast + restore token
@@ -256,7 +256,7 @@ markshot/                                    ← git repo root
 ```
 
 Unit tests live next to the code in `#[cfg(test)] mod tests`
-(`filename.rs`, `geometry.rs`, `history.rs`, `encode.rs`).
+(`filename.rs`, `geometry.rs`, `annotate/model.rs`, `encode.rs`).
 
 Installed layout (inside the `.deb`):
 
@@ -352,7 +352,6 @@ the result is **exactly one file**.
 | `remember-last-region` | b | `false` | Capture |
 | `last-region` | (iiii) | `(0,0,0,0)` | hidden |
 | `show-magnifier` | b | `true` | Capture |
-| `after-capture` | s | `'editor'` | After capture (editor / save / copy / save-and-copy) |
 | `copy-to-clipboard` | b | `true` | After capture |
 | `show-notification` | b | `true` | After capture |
 | `region-enter-action` | s | `'capture'` | Quick Copy (Enter = capture / copy) |
@@ -371,7 +370,7 @@ the result is **exactly one file**.
 | `shortcut-window` | s | `'<Alt>Print'` | Shortcuts (takeover only) |
 | `shortcut-copy-region` | s | `'<Ctrl>Print'` | Shortcuts |
 | `shortcut-copy-screen` | s | `'<Ctrl><Shift>Print'` | Shortcuts |
-| `editor-last-color` / `-width` / `-font` | s / d / s | … | hidden |
+| `marker-color` / `marker-width` | s / d | red / `4` | hidden (last marker style) |
 | `record-format` / `record-framerate` | s / i | `'webm'` / `30` | Recording |
 
 ### CLI (`src/cli.rs`, clap; used by shortcuts, the tray and scripts)
@@ -383,7 +382,6 @@ markshot --launcher            open launcher overlay
 markshot --region | --screen | --monitor | --window | --active-window
 markshot --copy-region | --copy-screen        Quick Copy, no file
 markshot --delay 5 --screen    any mode with delay
-markshot --editor FILE.png     open an image in the editor
 markshot --preferences
 markshot --reset-shortcuts     remove MarkShot keybindings, restore GNOME Print keys
 markshot --quit
@@ -573,9 +571,8 @@ Tasks
 
    | Button | Key | Result |
    |---|---|---|
-   | **Capture** | Enter / double-click | normal pipeline (save / editor per `after-capture`) |
+   | **Capture** | Enter / double-click | normal pipeline (save and/or copy, per settings) |
    | **Copy** | **Ctrl+C** | clipboard only, set while the overlay still has focus, then close |
-   | **Annotate** | Ctrl+E | open in editor |
    | **✕** | Esc | cancel |
 
    The image is cropped from the frozen screenshot (`image::imageops::crop`),
@@ -630,7 +627,7 @@ no separate editor needed for quick annotations (as in Spectacle).
 
 Tasks
 1. `annotate/model.rs`: tools, styles, shapes and an undo/redo `Document`
-   (pure data, unit-tested). Shared with the editor in phase 8.
+   (pure data, unit-tested). Extended with editing and history in phase 8.
 2. `annotate/render.rs`: draw markers with GTK render nodes (`gsk::Path`
    strokes and fills, Pango layouts, blur nodes), so the screen and the
    saved image use the same code.
@@ -889,38 +886,35 @@ Commits (branch `phase-7-window`, tag `v0.7.0`):
 
 ---
 
-### Phase 8: Annotation editor
+### Phase 8: Marker improvements (replaces the separate editor)
 
-Builds on `src/annotate/` from phase 4 (model, renderer, `flatten`). The editor
-adds a window with zoom, selecting/moving/deleting existing markers, crop,
-pixelate, fonts and shadows.
+Decided at the start of phase 8: no separate editor window. The markers on the
+selection overlay (phase 4) already cover annotating a capture, so phase 8
+makes them editable instead of adding a second set of tools. Consequences:
+markers exist only while selecting a region (Screen, Window and delayed
+captures, and files already saved, can't be annotated), and there is no
+crop, zoom or Save As beyond what the selection and auto-save already do.
 
 Tasks
-1. `editor/window.rs`: `adw::ApplicationWindow`, header bar, tool bar, zoom
-   (Ctrl+scroll, fit, 100 %), pan.
-2. `editor/canvas.rs`: `gtk::DrawingArea` + `cairo-rs`; the base image plus a
-   `Vec<Annotation>` (enum of vector shapes), so everything stays editable and
-   exports at full resolution by re-rendering onto a `cairo::ImageSurface`.
-3. Tools (`editor/tools/`, a `Tool` trait with `press / drag / release / draw / hit_test`):
-   select/move/resize/delete, arrow, line, rectangle, ellipse, pen, highlighter,
-   text, number stamps, blur (`image::imageops::blur` on the region), pixelate, crop.
-4. Colour (`gtk::ColorDialogButton`), stroke width, font
-   (`gtk::FontDialogButton`) and shadow; the last choices are remembered.
-5. `editor/history.rs`: command-pattern undo/redo (Ctrl+Z / Ctrl+Shift+Z), unit-tested.
-6. Actions: Copy (Ctrl+C), Save (Ctrl+S), Save As (`gtk::FileDialog`),
-   Open With (`gtk::FileLauncher`), New Screenshot (opens the launcher), and a
-   guard against closing with unsaved changes.
-7. Wire up `after-capture = 'editor'`, the notification's Annotate action and `markshot --editor FILE`.
+1. `annotate/model.rs`: hit-testing and bounds for every marker, `translate`,
+   and an undo/redo history of commands (add, remove, move, restyle) instead
+   of only push/pop; unit-tested.
+2. Select tool: clicking a marker selects it (dashed outline), dragging moves
+   it, Delete/Backspace removes it; changing colour or width restyles it.
+   Clicking elsewhere still moves/resizes the area, as before.
+3. Pixelate tool (`X`): blocky mosaic of the frozen desktop, drawn the same
+   on screen and in the saved image.
+4. Remove the editor leftovers: the notification's Annotate button, the
+   `app.editor` action and `markshot --editor FILE`.
 
-Commits (branch `phase-8-editor`, tag `v0.8.0`), one commit per tool:
-- `feat(editor): add editor window and image canvas with zoom`
-- `feat(editor): add undo/redo history`
-- `feat(editor): add shape tools (arrow, line, rectangle, ellipse)`
-- `feat(editor): add pen and highlighter tools`
-- `feat(editor): add text and number stamp tools`
-- `feat(editor): add blur and pixelate tools`
-- `feat(editor): add crop tool`
-- `feat(editor): add copy, save, save-as and open-with actions`
+Commits (branch `phase-8-markers`, tag `v0.8.0`):
+- `docs(plan): replace the editor with marker improvements`
+- `feat(annotate): add marker hit-testing and command history`
+- `feat(overlay): select, move, delete and restyle markers`
+- `feat(annotate): add pixelate marker`
+- `refactor: remove the unused editor entry points`
+- `docs: describe phase 8`
+- `chore(release): v0.8.0`
 
 ---
 
@@ -930,13 +924,11 @@ Tasks
 1. PNG, JPEG (with a quality setting) and WebP, all via the `image` crate,
    so no extra system loaders are needed.
 2. Copy file path; "Save and copy" mode.
-3. Drag the image out of the editor (`gtk::DragSource` with a file URI).
-4. Recent captures (the last 5) in the tray menu.
-5. Preferences pages finalized: General · Capture · After Capture · Quick Copy · Save · Shortcuts · Advanced · About (`adw::AboutDialog`).
+3. Recent captures (the last 5) in the tray menu.
+4. Preferences pages finalized: General · Capture · After Capture · Quick Copy · Save · Shortcuts · Advanced · About (`adw::AboutDialog`).
 
 Commits (branch `phase-9-output`, tag `v0.9.0`):
 - `feat(output): add jpeg and webp formats`
-- `feat(editor): support dragging images to other apps`
 - `feat(tray): add recent captures submenu`
 - `feat(prefs): finalize preferences pages`
 
@@ -989,7 +981,7 @@ Commits (branch `phase-11-release`, tag **`v1.0.0`**):
 
 ### Phase 12: Optional extras (after 1.0)
 
-- **OCR:** "Extract text" in the editor → `tesseract` subprocess → clipboard (if installed).
+- **OCR:** "Extract text" from a selection → `tesseract` subprocess → clipboard (if installed).
 - **Pin to screen:** a small always-on-top window showing the capture.
 - **Upload / share:** a custom command template (e.g. upload script).
 - **APT repository:** host a signed repo (GitHub Pages) so updates come through `apt upgrade`.
@@ -1019,14 +1011,14 @@ main ──●──●──────●──────●─────
 | 5 | `phase-5-options` | `src/overlay/countdown.rs`, `src/capture/mod.rs`, `src/prefs/` | `v0.5.0` |
 | 6 | `phase-6-launcher-shortcuts` | `src/overlay/launcher_bar.rs`, `src/shortcuts/`, `src/prefs/` | `v0.6.0` |
 | 7 | `phase-7-window` | `helper-extension/`, `src/capture/gnome_helper.rs` | `v0.7.0` |
-| 8 | `phase-8-editor` | `src/editor/**` | `v0.8.0` |
-| 9 | `phase-9-output` | `src/output/`, `src/editor/export.rs`, `src/tray.rs`, `src/prefs/` | `v0.9.0` |
+| 8 | `phase-8-markers` | `src/annotate/`, `src/overlay/` | `v0.8.0` |
+| 9 | `phase-9-output` | `src/output/`, `src/tray.rs`, `src/prefs/` | `v0.9.0` |
 | 10 | `phase-10-recording` | `src/recorder/` | `v0.10.0` |
 | 11 | `phase-11-release` | `po/`, `.github/workflows/release.yml`, `README.md` | `v1.0.0` |
 
 Rules:
 - Conventional Commits with scopes: `app`, `tray`, `prefs`, `capture`, `overlay`,
-  `launcher`, `shortcuts`, `helper`, `editor`, `output`, `recorder`, `deb`, `ci`, `i18n`.
+  `launcher`, `shortcuts`, `helper`, `annotate`, `output`, `recorder`, `deb`, `ci`, `i18n`.
 - **Commit `Cargo.lock`** (it's an application, so builds must be reproducible).
 - **Never commit:** `target/`, `dist/`, `*.deb`, `po/*.mo`. The `.deb` lives
   only in `dist/` locally and in GitHub Releases.

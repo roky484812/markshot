@@ -7,7 +7,7 @@ with GTK4 and libadwaita.
 > **Status:** early development: the launcher (Super+Shift+S, optionally Print),
 > region, full-screen, current-screen and window capture, markers on the
 > selection (pen, arrow, shapes, text, numbers, blur), Quick Copy, delay and
-> include-pointer work (phase 7 of 11). The editor and recording are next.
+> include-pointer work (phase 7 of 11). Editable markers and recording are next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
