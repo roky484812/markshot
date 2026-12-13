@@ -24,6 +24,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.0" date="2026-12-13">
+      <description>
+        <p>Run a command, such as an upload script, after each saved screenshot.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-13">
       <description>
         <p>Copy the text in a selection (with tesseract), and pin a selection to the screen.</p>

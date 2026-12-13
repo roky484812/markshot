@@ -1,3 +1,11 @@
+markshot (1.2.0-1) unstable; urgency=medium
+
+  * Run After Saving: run a command (e.g. an upload script) with each saved
+    screenshot; its first line of output, such as a link, is shown in a
+    notification.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Sun, 13 Dec 2026 16:30:00 +0600
+
 markshot (1.1.0-1) unstable; urgency=medium
 
   * Copy Text (Ctrl+T, markshot --extract-text): read the text in a
