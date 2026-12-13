@@ -21,6 +21,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-12-13">
+      <description>
+        <p>Markers can be selected, moved, deleted and restyled, with undo, and a new Pixelate marker hides details. The notification's Annotate button is gone.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-12">
       <description>
         <p>Window capture: the window under the pointer, the active window, and a Window mode in the launcher, with an optional GNOME helper for Wayland, direct support on X11 and the desktop's own picker elsewhere. Alt+Print joins the Print key takeover.</p>
