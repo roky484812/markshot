@@ -889,8 +889,7 @@ selection overlay (phase 4) already cover annotating a capture, so phase 8
 makes them editable instead of adding a second set of tools. Consequences:
 markers exist only while selecting a region (Screen and Window captures, and
 files already saved, can't be annotated; with a delay, markers drawn before the
-countdown carry over to the selection that opens again afterwards, added in
-1.2.1 and 1.2.2), and there is no
+countdown are burnt into the new grab, 1.2.3), and there is no
 crop, zoom or Save As beyond what the selection and auto-save already do.
 
 Tasks

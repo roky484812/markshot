@@ -91,10 +91,7 @@ pub struct Delayed {
     pub scale: Option<f64>,
     pub action: Action,
     pub delay: u32,
-    /// After the countdown, open the selection again on the new screenshot
-    /// (with this area selected and these markers) to finish marking up.
-    /// Set for Region mode, or when markers were drawn.
-    pub reopen: bool,
+    /// Markers drawn before the delay, burnt into the new screenshot.
     pub markers: Document,
 }
 
@@ -120,10 +117,6 @@ pub struct Options {
     /// Window frames (global logical, topmost first) for the launcher's
     /// Window mode; `None` when this session can't tell.
     pub windows: Option<Vec<Rect>>,
-    /// An area to start with selected (global logical).
-    pub selection: Option<Rect>,
-    /// Markers to start with (drawn before a delay).
-    pub markers: Document,
 }
 
 thread_local! {
@@ -279,19 +272,8 @@ impl State {
             .chain(self.draft.as_ref())
             .any(|a| matches!(a.shape, Shape::Pixelate(..)));
         if pixelates && self.mosaic.borrow().is_none() {
-            let (px_w, px_h) = self.desktop.dimensions();
-            let per_x = f64::from(px_w) / f64::from(self.layout.width.max(1));
-            let per_y = f64::from(px_h) / f64::from(self.layout.height.max(1));
-            let block = (MOSAIC_BLOCK * per_x).round().max(1.0) as u32;
-            let small = annotate::mosaic(&self.desktop, block);
-            let bounds = graphene::Rect::new(
-                self.layout.x as f32,
-                self.layout.y as f32,
-                (f64::from(small.width() * block) / per_x) as f32,
-                (f64::from(small.height() * block) / per_y) as f32,
-            );
             self.mosaic
-                .replace(Some((clipboard::texture(&small), bounds)));
+                .replace(Some(desktop_mosaic(&self.desktop, self.layout)));
         }
         Background {
             mosaic: self.mosaic.borrow().clone(),
@@ -414,8 +396,6 @@ pub async fn select_region(
         launcher,
         cursor,
         windows,
-        selection,
-        markers,
     } = options;
     let display = gdk::Display::default()?;
     let monitors: Vec<gdk::Monitor> = display
@@ -488,7 +468,7 @@ pub async fn select_region(
             mosaic: RefCell::new(None),
             tool: Tool::Select,
             style: saved_style(settings),
-            doc: markers,
+            doc: Document::default(),
             draft: None,
             marker: None,
             moving: None,
@@ -515,9 +495,6 @@ pub async fn select_region(
         // Nothing until the pointer is over a window.
         LaunchMode::Window => {}
         LaunchMode::Region => restore_last_region(&shared),
-    }
-    if let Some(rect) = selection {
-        shared.borrow_mut().selection.set(Some(RectF::from(rect)));
     }
     refresh(&shared);
     for window in windows {
@@ -1443,14 +1420,12 @@ fn accept(shared: &Shared, action: Action) {
             Action::Text | Action::Pin => 0,
         };
         if delay > 0 {
-            // Grab again after the countdown, then open the selection again
-            // with the markers drawn so far.
+            // Grab again after the countdown and burn the markers into that.
             let delayed = Delayed {
                 rect,
                 scale: st.native_scale(&r),
                 action,
                 delay,
-                reopen: st.mode() == LaunchMode::Region || !st.doc.is_empty(),
                 markers: st.doc.clone(),
             };
             drop(st);
@@ -1494,6 +1469,80 @@ fn accept(shared: &Shared, action: Action) {
             })),
         );
     });
+}
+
+/// The Pixelate mosaic of `desktop` (covering `layout`, logical) and where it
+/// is drawn.
+fn desktop_mosaic(desktop: &RgbaImage, layout: Rect) -> (gdk::Texture, graphene::Rect) {
+    let (px_w, px_h) = desktop.dimensions();
+    let per_x = f64::from(px_w) / f64::from(layout.width.max(1));
+    let per_y = f64::from(px_h) / f64::from(layout.height.max(1));
+    let block = (MOSAIC_BLOCK * per_x).round().max(1.0) as u32;
+    let small = annotate::mosaic(desktop, block);
+    let bounds = graphene::Rect::new(
+        layout.x as f32,
+        layout.y as f32,
+        (f64::from(small.width() * block) / per_x) as f32,
+        (f64::from(small.height() * block) / per_y) as f32,
+    );
+    (clipboard::texture(&small), bounds)
+}
+
+/// Burn `markers` into `image`, the crop of `rect` (logical) from `desktop`
+/// (covering `layout`), once no overlay is open: after a delay. Uses a
+/// renderer of its own; returns `image` unchanged if rendering fails.
+pub fn burn_in_later(
+    desktop: &RgbaImage,
+    layout: Rect,
+    rect: Rect,
+    image: RgbaImage,
+    markers: &Document,
+) -> RgbaImage {
+    if markers.is_empty() {
+        return image;
+    }
+    let Some(display) = gdk::Display::default() else {
+        return image;
+    };
+    let gl: gsk::Renderer = gsk::GLRenderer::new().upcast();
+    let renderer = if gl.realize_for_display(&display).is_ok() {
+        gl
+    } else {
+        let cairo: gsk::Renderer = gsk::CairoRenderer::new().upcast();
+        if let Err(err) = cairo.realize_for_display(&display) {
+            eprintln!("markshot: no renderer to draw the markers with: {err}");
+            return image;
+        }
+        cairo
+    };
+    let pixelates = markers
+        .items()
+        .iter()
+        .any(|a| matches!(a.shape, Shape::Pixelate(..)));
+    let background = Background {
+        mosaic: pixelates.then(|| desktop_mosaic(desktop, layout)),
+    };
+    // Same font settings as the overlay's drawing area.
+    let pango = gtk::DrawingArea::new().pango_context();
+    let area = graphene::Rect::new(
+        rect.x as f32,
+        rect.y as f32,
+        rect.width as f32,
+        rect.height as f32,
+    );
+    let marked = annotate::flatten(
+        &renderer,
+        &image,
+        area,
+        markers.items(),
+        &background,
+        &pango,
+    );
+    renderer.unrealize();
+    marked.unwrap_or_else(|| {
+        eprintln!("markshot: drawing the markers failed; saving without them");
+        image
+    })
 }
 
 /// Render the markers onto the cropped `image` of `rect` (logical), using an

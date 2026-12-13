@@ -141,8 +141,6 @@ async fn run_launcher(
         launcher: true,
         cursor: Some(pointer::Cursor::load()),
         windows,
-        selection: None,
-        markers: Default::default(),
     };
     match overlay::select_region(app, settings, desktop, options).await {
         None => Ok(()),
@@ -164,8 +162,6 @@ pub fn extract_text(app: &adw::Application, settings: &gio::Settings) {
                 launcher: false,
                 cursor: None,
                 windows: None,
-                selection: None,
-                markers: Default::default(),
             };
             match overlay::select_region(&app, &settings, desktop, options).await {
                 None => Ok(()),
@@ -234,8 +230,7 @@ async fn finish_selection(
             )
             .await
         }
-        // Boxed: a delayed region opens the selection again (recursion).
-        overlay::Outcome::Delayed(delayed) => Box::pin(capture_later(app, settings, delayed)).await,
+        overlay::Outcome::Delayed(delayed) => capture_later(app, settings, delayed).await,
         overlay::Outcome::PickWindow => desktop_picks_window(app, settings, false).await,
     }
 }
@@ -338,26 +333,12 @@ async fn capture_later(
     let cursor = settings
         .boolean(INCLUDE_POINTER)
         .then(pointer::Cursor::load);
-    if delayed.reopen {
-        // Show the new screenshot with the same area selected and the
-        // markers drawn before the delay, to finish marking up.
-        let options = overlay::Options {
-            default: delayed.action,
-            launcher: false,
-            cursor,
-            windows: None,
-            selection: Some(delayed.rect),
-            markers: delayed.markers,
-        };
-        return match overlay::select_region(app, settings, desktop, options).await {
-            None => Ok(()),
-            Some(outcome) => finish_selection(app, settings, outcome).await,
-        };
-    }
     let toast = Toast::show(app);
     draw_pointer(&mut desktop, &toast, cursor.as_ref()).await;
     let image = match desktop_layout() {
-        Some(layout) => crop_logical(&desktop, layout, delayed.rect, delayed.scale),
+        Some(layout) => crop_logical(&desktop, layout, delayed.rect, delayed.scale).map(|image| {
+            overlay::burn_in_later(&desktop, layout, delayed.rect, image, &delayed.markers)
+        }),
         None => None,
     }
     .unwrap_or(desktop);
@@ -396,8 +377,6 @@ async fn run(
                 launcher: false,
                 cursor,
                 windows: None,
-                selection: None,
-                markers: Default::default(),
             };
             match overlay::select_region(app, settings, desktop, options).await {
                 None => Ok(()), // cancelled
