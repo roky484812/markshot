@@ -907,13 +907,30 @@ Tasks
 4. Remove the editor leftovers: the notification's Annotate button, the
    `app.editor` action and `markshot --editor FILE`.
 
+Implementation notes (as built):
+- Hit-testing is on the ink: lines, arrows and freehand within half the
+  stroke width plus 4 px; rectangles and ellipses on their outline only (so
+  dragging inside them still moves the area); blur, pixelate and text
+  anywhere in their box; numbered markers within their circle. The topmost
+  marker wins. Area handles take priority over markers in Region mode.
+- A move is previewed while dragging and recorded once on release, so one
+  undo puts it back. Undo/redo deselects the marker.
+- The toolbar shows the selected marker's colour and width; picking one
+  restyles that marker only (the style for new markers is unchanged).
+- Esc deselects a selected marker; with nothing selected it cancels, as before.
+- Pixelate averages the frozen desktop over 10 px blocks once, when the first
+  Pixelate marker appears, and draws it with nearest-neighbour scaling, so the
+  blocks line up between the screen and the saved image.
+- Tool label "Select Area" became "Select".
+- Tested headless (GNOME 50): moving a rectangle, deleting an arrow and
+  undoing the delete, pixelating text, restyling an ellipse to green and thick
+  and undoing it, Esc deselecting; the saved file matched the screen.
+
 Commits (branch `phase-8-markers`, tag `v0.8.0`):
 - `docs(plan): replace the editor with marker improvements`
-- `feat(annotate): add marker hit-testing and command history`
-- `feat(overlay): select, move, delete and restyle markers`
-- `feat(annotate): add pixelate marker`
+- `feat(overlay): select, move, delete and restyle markers; add pixelate`
 - `refactor: remove the unused editor entry points`
-- `docs: describe phase 8`
+- `docs: describe markers and phase 8`
 - `chore(release): v0.8.0`
 
 ---

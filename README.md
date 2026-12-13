@@ -6,8 +6,8 @@ with GTK4 and libadwaita.
 
 > **Status:** early development: the launcher (Super+Shift+S, optionally Print),
 > region, full-screen, current-screen and window capture, markers on the
-> selection (pen, arrow, shapes, text, numbers, blur), Quick Copy, delay and
-> include-pointer work (phase 7 of 11). Editable markers and recording are next.
+> selection, Quick Copy, delay and include-pointer work (phase 8 of 11).
+> Output formats and recording are next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
@@ -44,6 +44,28 @@ The same actions are available from the command line: `markshot --launcher`,
 `--region`, `--screen`, `--monitor`, `--window` (under the pointer),
 `--active-window`, `--copy-region`, `--copy-screen`, with `--delay N`. See
 `markshot --help`.
+
+## Markers
+
+After selecting a region, draw on it before capturing. There is no separate
+editor: markers exist only while the region is selected, so Screen, Window and
+delayed captures, and files already saved, can't be annotated.
+
+| Key | Tool |
+|---|---|
+| S | Select: move or resize the area, or select a marker |
+| P / H | Pen / Highlighter |
+| L / A | Line / Arrow |
+| R / E | Rectangle / Ellipse |
+| T | Text (Enter or a click elsewhere finishes it) |
+| N | Numbered marker (1, 2, 3…) |
+| B / X | Blur / Pixelate |
+
+With **Select**, click a marker to select it (dashed outline), then drag to
+move it, press Delete or Backspace to remove it, or pick a colour or width to
+restyle it. Esc deselects it. Rectangles and ellipses are picked by their
+outline, so the area inside still moves the selection. Ctrl+Z / Ctrl+Shift+Z
+undo and redo every change. Right-click returns to Select.
 
 ## Window capture
 
