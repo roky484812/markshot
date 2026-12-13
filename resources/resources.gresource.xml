@@ -3,7 +3,6 @@
   <gresource prefix="/io/github/roky/MarkShot">
     <file>style.css</file>
     <file>icons/scalable/actions/markshot-arrow-symbolic.svg</file>
-    <file>icons/scalable/actions/markshot-blur-symbolic.svg</file>
     <file>icons/scalable/actions/markshot-ellipse-symbolic.svg</file>
     <file>icons/scalable/actions/markshot-highlighter-symbolic.svg</file>
     <file>icons/scalable/actions/markshot-line-symbolic.svg</file>

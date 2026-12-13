@@ -1,5 +1,5 @@
 //! Annotations ("markers") drawn on the region overlay: arrows, shapes, pen,
-//! text, numbered markers, blur and pixelate.
+//! text, numbered markers and pixelate.
 
 pub mod model;
 pub mod render;

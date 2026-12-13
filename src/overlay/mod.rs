@@ -253,7 +253,7 @@ impl State {
         )
     }
 
-    /// What Blur and Pixelate markers draw from. The mosaic is only made once
+    /// What Pixelate markers draw from. The mosaic is only made once
     /// a Pixelate marker exists (it takes a moment on large desktops).
     fn background(&self) -> Background {
         let pixelates = self
@@ -278,8 +278,6 @@ impl State {
                 .replace(Some((clipboard::texture(&small), bounds)));
         }
         Background {
-            texture: self.texture.clone(),
-            bounds: self.layout_bounds(),
             mosaic: self.mosaic.borrow().clone(),
         }
     }

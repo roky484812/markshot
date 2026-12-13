@@ -1,21 +1,18 @@
 //! Drawing annotations with GTK render nodes (vector paths, text layouts and
-//! blur), so the same code draws on screen and into the exported image.
+//! mosaics), so the same code draws on screen and into the exported image.
 
 use gtk::prelude::*;
 use gtk::{gdk, graphene, gsk, pango};
 
 use super::model::{Annotation, Point, Shape, Style};
 
-/// The image under the annotations, needed by Blur and Pixelate: `texture`
-/// drawn at `bounds` (in annotation coordinates), and its mosaic for
-/// Pixelate (see [`super::mosaic`]), drawn at its own bounds.
+/// What Pixelate markers draw: the mosaic of the image under the
+/// annotations (see [`super::mosaic`]) and where it is drawn, in annotation
+/// coordinates. `None` while there are no Pixelate markers.
 pub struct Background {
-    pub texture: gdk::Texture,
-    pub bounds: graphene::Rect,
     pub mosaic: Option<(gdk::Texture, graphene::Rect)>,
 }
 
-const BLUR_RADIUS: f32 = 12.0;
 const HIGHLIGHTER_ALPHA: f32 = 0.4;
 const SHADOW: gdk::RGBA = gdk::RGBA::new(0.0, 0.0, 0.0, 0.35);
 
@@ -65,14 +62,6 @@ pub fn draw_one(
                 bounds, radius, radius, radius, radius,
             ));
             snapshot.append_stroke(&builder.to_path(), &stroke(style.width), &style.color);
-        }
-        Shape::Blur(a, b) => {
-            let area = rect(*a, *b);
-            snapshot.push_clip(&area);
-            snapshot.push_blur(f64::from(BLUR_RADIUS));
-            snapshot.append_texture(&background.texture, &background.bounds);
-            snapshot.pop();
-            snapshot.pop();
         }
         Shape::Pixelate(a, b) => {
             if let Some((mosaic, bounds)) = &background.mosaic {

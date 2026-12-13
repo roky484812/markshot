@@ -86,12 +86,11 @@ pub enum Tool {
     Ellipse,
     Text,
     Number,
-    Blur,
     Pixelate,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 11] = [
+    pub const ALL: [Tool; 10] = [
         Tool::Select,
         Tool::Pen,
         Tool::Highlighter,
@@ -101,7 +100,6 @@ impl Tool {
         Tool::Ellipse,
         Tool::Text,
         Tool::Number,
-        Tool::Blur,
         Tool::Pixelate,
     ];
 
@@ -116,7 +114,6 @@ impl Tool {
             Tool::Ellipse => "Ellipse",
             Tool::Text => "Text",
             Tool::Number => "Numbered Marker",
-            Tool::Blur => "Blur",
             Tool::Pixelate => "Pixelate",
         }
     }
@@ -133,7 +130,6 @@ impl Tool {
             Tool::Ellipse => 'E',
             Tool::Text => 'T',
             Tool::Number => 'N',
-            Tool::Blur => 'B',
             Tool::Pixelate => 'X',
         }
     }
@@ -155,7 +151,6 @@ impl Tool {
             Tool::Ellipse => "markshot-ellipse-symbolic",
             Tool::Text => "markshot-text-symbolic",
             Tool::Number => "markshot-number-symbolic",
-            Tool::Blur => "markshot-blur-symbolic",
             Tool::Pixelate => "markshot-pixelate-symbolic",
         }
     }
@@ -222,7 +217,6 @@ pub enum Shape {
     Arrow(Point, Point),
     Rectangle(Point, Point),
     Ellipse(Point, Point),
-    Blur(Point, Point),
     Pixelate(Point, Point),
     Text { at: Point, text: String },
     Number { at: Point, value: u32 },
@@ -250,7 +244,6 @@ impl Annotation {
             Tool::Arrow => Shape::Arrow(at, at),
             Tool::Rectangle => Shape::Rectangle(at, at),
             Tool::Ellipse => Shape::Ellipse(at, at),
-            Tool::Blur => Shape::Blur(at, at),
             Tool::Pixelate => Shape::Pixelate(at, at),
             Tool::Number => Shape::Number {
                 at,
@@ -276,7 +269,6 @@ impl Annotation {
             | Shape::Arrow(_, end)
             | Shape::Rectangle(_, end)
             | Shape::Ellipse(_, end)
-            | Shape::Blur(_, end)
             | Shape::Pixelate(_, end) => *end = to,
             Shape::Number { at, .. } => *at = to,
             Shape::Text { .. } => {}
@@ -288,10 +280,7 @@ impl Annotation {
         match &self.shape {
             Shape::Pen(points) | Shape::Highlighter(points) => !points.is_empty(),
             Shape::Line(a, b) | Shape::Arrow(a, b) => a.distance(*b) >= MIN_SIZE,
-            Shape::Rectangle(a, b)
-            | Shape::Ellipse(a, b)
-            | Shape::Blur(a, b)
-            | Shape::Pixelate(a, b) => {
+            Shape::Rectangle(a, b) | Shape::Ellipse(a, b) | Shape::Pixelate(a, b) => {
                 (a.x - b.x).abs() >= MIN_SIZE && (a.y - b.y).abs() >= MIN_SIZE
             }
             Shape::Text { text, .. } => !text.trim().is_empty(),
@@ -308,7 +297,6 @@ impl Annotation {
             | Shape::Arrow(a, b)
             | Shape::Rectangle(a, b)
             | Shape::Ellipse(a, b)
-            | Shape::Blur(a, b)
             | Shape::Pixelate(a, b) => {
                 shift(a);
                 shift(b);
@@ -340,7 +328,7 @@ impl Annotation {
             | Shape::Arrow(a, b)
             | Shape::Rectangle(a, b)
             | Shape::Ellipse(a, b) => Bounds::of(*a, *b).grow(half),
-            Shape::Blur(a, b) | Shape::Pixelate(a, b) => Bounds::of(*a, *b),
+            Shape::Pixelate(a, b) => Bounds::of(*a, *b),
             Shape::Text { at, text } => {
                 let (w, h) = measure(text, &self.style);
                 Bounds::of(*at, at.offset(w, h))
@@ -354,7 +342,7 @@ impl Annotation {
 
     /// Whether `p` is on the marker, allowing `slack` around thin lines.
     /// Outlines (rectangle, ellipse) are hit on their edge only, so the area
-    /// inside them can still be dragged; filled areas anywhere.
+    /// inside them can still be dragged; pixelated areas anywhere.
     pub fn hit(&self, p: Point, slack: f64, measure: &dyn Fn(&str, &Style) -> (f64, f64)) -> bool {
         let reach = self.style.width / 2.0 + slack;
         match &self.shape {
@@ -394,7 +382,7 @@ impl Annotation {
                 let t = ((p.x - cx) / rx).hypot((p.y - cy) / ry);
                 (t - 1.0).abs() * rx.min(ry) <= reach
             }
-            Shape::Blur(..) | Shape::Pixelate(..) | Shape::Text { .. } => {
+            Shape::Pixelate(..) | Shape::Text { .. } => {
                 self.bounds(measure).grow(slack).contains(p)
             }
             Shape::Number { at, .. } => p.distance(*at) <= self.style.marker_radius() + slack,
@@ -654,9 +642,9 @@ mod tests {
         );
 
         // Areas: anywhere inside.
-        let blur = shape(Shape::Pixelate(p(10.0, 10.0), p(60.0, 60.0)));
-        assert!(blur.hit(p(30.0, 30.0), 0.0, &measure));
-        assert!(!blur.hit(p(70.0, 30.0), 2.0, &measure));
+        let pixelate = shape(Shape::Pixelate(p(10.0, 10.0), p(60.0, 60.0)));
+        assert!(pixelate.hit(p(30.0, 30.0), 0.0, &measure));
+        assert!(!pixelate.hit(p(70.0, 30.0), 2.0, &measure));
 
         let text = shape(Shape::Text {
             at: p(0.0, 0.0),
@@ -696,8 +684,8 @@ mod tests {
     #[test]
     fn topmost_marker_wins() {
         let mut doc = Document::default();
-        doc.push(shape(Shape::Blur(p(0.0, 0.0), p(50.0, 50.0))));
-        doc.push(shape(Shape::Blur(p(25.0, 25.0), p(75.0, 75.0))));
+        doc.push(shape(Shape::Pixelate(p(0.0, 0.0), p(50.0, 50.0))));
+        doc.push(shape(Shape::Pixelate(p(25.0, 25.0), p(75.0, 75.0))));
         assert_eq!(doc.hit(p(30.0, 30.0), 0.0, &measure), Some(1));
         assert_eq!(doc.hit(p(10.0, 10.0), 0.0, &measure), Some(0));
         assert_eq!(doc.hit(p(90.0, 90.0), 0.0, &measure), None);

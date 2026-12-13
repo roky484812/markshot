@@ -59,7 +59,10 @@ delayed captures, and files already saved, can't be annotated.
 | R / E | Rectangle / Ellipse |
 | T | Text (Enter or a click elsewhere finishes it) |
 | N | Numbered marker (1, 2, 3…) |
-| B / X | Blur / Pixelate |
+| X | Pixelate (hides details as coarse blocks) |
+
+Pixelate hides details at a glance, but it isn't a secure redaction: small
+pixelated text can sometimes be recovered. Crop sensitive parts out instead.
 
 With **Select**, click a marker to select it (dashed outline), then drag to
 move it, press Delete or Backspace to remove it, or pick a colour or width to

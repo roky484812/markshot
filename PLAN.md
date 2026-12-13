@@ -43,7 +43,7 @@ markers drawn right on the selection and save / copy / share actions.
 | D-Bus (GNOME helper, Shell.Extensions, FileManager1, keybindings) | `zbus` |
 | Tray icon (StatusNotifierItem) | `ksni` |
 | CLI | `clap` (derive) |
-| Image encode / crop / blur | `image` |
+| Image encode / crop / pixelate | `image` |
 | Recording (cargo feature `recording`) | `gstreamer`, `gstreamer-video`, `gstreamer-app` |
 | X11 fallback (cargo feature `x11`) | `x11rb` |
 | Filename templates | `chrono` |
@@ -68,7 +68,7 @@ markers drawn right on the selection and save / copy / share actions.
 | Capture delay + countdown | ✅ | 4 |
 | Include mouse pointer | ⚠️ limited on Wayland (see §2.5) | 4 |
 | Remember last region | ✅ | 3 |
-| Markers on the selection: arrow, line, rect, ellipse, pen, highlighter, text, number stamps, blur, pixelate, undo/redo; select, move, delete and restyle a marker | ✅ (no separate editor window) | 4 & 8 |
+| Markers on the selection: arrow, line, rect, ellipse, pen, highlighter, text, number stamps, pixelate, undo/redo; select, move, delete and restyle a marker | ✅ (no separate editor window) | 4 & 8 |
 | Auto-save / filename template / PNG·JPG·WebP | ✅ | 2 & 9 |
 | Open / Show in Folder / copy file path | ✅ | 2 & 9 |
 | Notification with Open / Show in Folder | ✅ | 2 |
@@ -104,7 +104,7 @@ markers drawn right on the selection and save / copy / share actions.
 Async model: portal/D-Bus futures (`ashpd`, `zbus`) are awaited on the GTK
 main context with `glib::spawn_future_local`. The `ksni` tray runs on its own
 thread and sends `Action` enums back over an `async_channel`. Heavy image work
-(encoding, blur) runs in `gio::spawn_blocking`, so the UI never stalls.
+(encoding) runs in `gio::spawn_blocking`, so the UI never stalls.
 
 ### 2.1 Why a resident background service
 - **Wayland clipboard:** clipboard data belongs to the process that set it. If
@@ -224,7 +224,7 @@ markshot/                                    ← git repo root
 │   ├── annotate/
 │   │   ├── mod.rs                           ← flatten markers into the capture
 │   │   ├── model.rs                         ← tools, shapes, hit-testing, undo/redo (unit-tested)
-│   │   └── render.rs                        ← GTK render nodes (paths, text, blur, pixelate)
+│   │   └── render.rs                        ← GTK render nodes (paths, text, pixelate)
 │   ├── recorder/                            ← phase 10 (feature "recording")
 │   │   ├── mod.rs
 │   │   ├── screencast.rs                    ← ashpd ScreenCast + restore token
@@ -655,6 +655,7 @@ Implementation notes (as built):
   still resize it while a marker tool is active.
 - The toolbar is one widget moved between the monitors' overlays, so tool,
   colour and undo state never need syncing between copies.
+- (Blur was removed in v0.8.1; Pixelate from phase 8 replaces it.)
 - Blur blurs the frozen desktop itself (a GSK blur node), so its edges look
   the same on screen and in the saved image.
 - Export renders a snapshot (base crop + markers, scaled to output pixels)
@@ -910,7 +911,7 @@ Tasks
 Implementation notes (as built):
 - Hit-testing is on the ink: lines, arrows and freehand within half the
   stroke width plus 4 px; rectangles and ellipses on their outline only (so
-  dragging inside them still moves the area); blur, pixelate and text
+  dragging inside them still moves the area); pixelate and text
   anywhere in their box; numbered markers within their circle. The topmost
   marker wins. Area handles take priority over markers in Region mode.
 - A move is previewed while dragging and recorded once on release, so one
@@ -922,6 +923,9 @@ Implementation notes (as built):
   Pixelate marker appears, and draws it with nearest-neighbour scaling, so the
   blocks line up between the screen and the saved image.
 - Tool label "Select Area" became "Select".
+- v0.8.1: Blur was removed, since Pixelate does the same job (hiding
+  details). Its key B is free; Pixelate stays on X. Neither is a secure
+  redaction for sensitive text; a filled box would be.
 - Tested headless (GNOME 50): moving a rectangle, deleting an arrow and
   undoing the delete, pixelating text, restyling an ellipse to green and thick
   and undoing it, Esc deselecting; the saved file matched the screen.
@@ -932,6 +936,10 @@ Commits (branch `phase-8-markers`, tag `v0.8.0`):
 - `refactor: remove the unused editor entry points`
 - `docs: describe markers and phase 8`
 - `chore(release): v0.8.0`
+
+Follow-up (branch `remove-blur`, tag `v0.8.1`):
+- `refactor(annotate): remove the blur marker`
+- `chore(release): v0.8.1`
 
 ---
 
