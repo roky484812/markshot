@@ -966,12 +966,25 @@ Tasks
 3. About: `adw::AboutDialog` from a menu in the Preferences header bar and
    from the tray menu.
 
+Implementation notes (as built):
+- WebP is lossless only (the `image` crate has no lossy WebP encoder); a
+  1920×1080 desktop came out around 25 KB as WebP and 90 KB as JPEG 90 in the
+  headless test.
+- Files are written as `<name>.<ext>.part` and renamed, as before.
+- The recent list is updated after every save (newest first, no
+  duplicates); the tray re-reads it when the setting changes.
+- About opens over the focused MarkShot window, or on its own from the tray.
+- Tested headless (GNOME 50): JPEG and WebP saves, the recent list, the
+  Saving rows (Quality only for JPEG, filename example with `.jpg`) and the
+  About dialog. The tray submenu itself is unit-tested only (no tray host in
+  the headless shell).
+
 Commits (branch `phase-9-output`, tag `v0.9.0`):
 - `docs(plan): trim phase 9 and match the settings table to the code`
 - `feat(output): add jpeg and webp formats`
 - `feat(tray): add recent screenshots submenu`
 - `feat(prefs): add about dialog`
-- `docs: describe phase 9`
+- `docs: describe saving and phase 9`
 - `chore(release): v0.9.0`
 
 ---

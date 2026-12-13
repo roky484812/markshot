@@ -6,8 +6,8 @@ with GTK4 and libadwaita.
 
 > **Status:** early development: the launcher (Super+Shift+S, optionally Print),
 > region, full-screen, current-screen and window capture, markers on the
-> selection, Quick Copy, delay and include-pointer work (phase 8 of 11).
-> Output formats and recording are next.
+> selection, Quick Copy, delay, include-pointer, PNG / JPEG / WebP and recent
+> screenshots work (phase 9 of 11). Screen recording is next.
 > See [PLAN.md](PLAN.md) for the full roadmap.
 
 ## Install
@@ -69,6 +69,14 @@ move it, press Delete or Backspace to remove it, or pick a colour or width to
 restyle it. Esc deselects it. Rectangles and ellipses are picked by their
 outline, so the area inside still moves the selection. Ctrl+Z / Ctrl+Shift+Z
 undo and redo every change. Right-click returns to Select.
+
+## Saving
+
+Captures are saved to `~/Pictures/Screenshots` and copied to the clipboard;
+both can be changed in **Preferences → General**, along with the filename
+template and the format: PNG, JPEG (with a quality setting) or lossless WebP.
+The clipboard always gets PNG. The top-bar menu lists the last five saved
+screenshots under **Recent Screenshots**.
 
 ## Window capture
 
