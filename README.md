@@ -4,22 +4,46 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 (Ubuntu 24.04+, Debian 13+, Linux Mint 22+, Pop!_OS 24.04+), written in Rust
 with GTK4 and libadwaita.
 
-> **Status:** early development: the launcher (Super+Shift+S, optionally Print),
-> region, full-screen, current-screen and window capture, markers on the
-> selection, Quick Copy, delay, include-pointer, PNG / JPEG / WebP and recent
-> screenshots work (phase 9 of 10). Next is hardening and the 1.0 release.
-> Screen recording is not planned; use your desktop's own recorder.
-> See [PLAN.md](PLAN.md) for the full roadmap.
+- A **launcher** opened by one shortcut (like GNOME's Print screenshot UI):
+  region, screen or window, pointer, delay, Capture or Copy.
+- **Markers** drawn right on the selection: pen, highlighter, line, arrow,
+  rectangle, ellipse, text, numbered markers and pixelate.
+- **Quick Copy** straight to the clipboard, PNG / JPEG / WebP files, a tray
+  icon with recent screenshots, and global shortcuts.
+
+Screen recording isn't part of MarkShot; use your desktop's own recorder
+(GNOME: Ctrl+Shift+Alt+R). See [PLAN.md](PLAN.md) for how it was built.
 
 ## Install
 
-Download or build `markshot_<version>-1_amd64.deb`, then:
+Download `markshot_<version>-1_amd64.deb` (or `_arm64.deb`) from the
+[Releases page](https://github.com/roky484812/markshot/releases), or build it
+(below), then:
 
 ```sh
 sudo apt install ./markshot_<version>-1_amd64.deb
+markshot --background &    # or log out and back in
 ```
 
-Use `apt` (not `dpkg -i`) so dependencies are installed automatically.
+Use `apt` (not `dpkg -i`) so dependencies are installed automatically. After
+upgrading, restart the background service (`markshot --quit; markshot
+--background &`) or log in again, so the new version is the one running.
+
+On GNOME, the top-bar icon needs the AppIndicator extension
+(`gnome-shell-extension-appindicator`, already on Ubuntu).
+
+### Tested distros
+
+| Distro | Install, dependencies, files, uninstall | Desktop tested |
+|---|---|---|
+| Ubuntu 24.04 LTS | ✅ | — |
+| Ubuntu 26.04 LTS | ✅ | ✅ GNOME 50 (Wayland, headless test session) |
+| Debian 13 | ✅ | — |
+| Linux Mint 22, Pop!_OS 24.04, Kubuntu, Xubuntu | built for them (Ubuntu 24.04 base) | not tested |
+
+"Install" is checked by `tools/distro-test.sh` in clean containers; the
+desktop column means the app itself was driven there. Reports from other
+desktops are welcome.
 
 ## Keyboard shortcuts
 
@@ -98,6 +122,47 @@ A window is cut out of a screenshot of the screen, so whatever covers part of
 it is captured too, and its shadow is left out. Rounded corners show the
 desktop behind them.
 
+## Limitations
+
+Wayland keeps apps from seeing the screen and each other, so some things
+work differently than on X11:
+
+- **Permission:** screenshots go through the desktop's screenshot service
+  (portal). The first capture may ask for permission; if it's refused,
+  allow MarkShot in Settings → Apps and use **Try Again** in the notification.
+- **Clipboard:** an app must have focus to set the clipboard, so Quick Copy
+  briefly shows a small "Copied to clipboard" message that takes focus.
+- **Pointer:** apps can't read the pointer position. MarkShot learns it when
+  its own overlay opens under the pointer; if that fails, the shot is saved
+  without a cursor.
+- **Shortcuts:** GNOME gets custom keybindings and KDE the GlobalShortcuts
+  portal. On other desktops, bind `markshot --launcher` (and the other
+  commands) to keys in the desktop's own keyboard settings.
+- **Windows:** see [Window capture](#window-capture).
+
+## Troubleshooting
+
+- **"No screenshot service was found":** install `xdg-desktop-portal` and the
+  backend for your desktop (`xdg-desktop-portal-gnome`, `-kde`, `-xapp` or
+  `-gtk`), then log out and back in.
+- **No icon in the top bar:** install and enable the AppIndicator extension,
+  or turn the icon off in Preferences; shortcuts and `markshot --launcher` work
+  without it.
+- **Changes don't show after upgrading:** the old version is still running in
+  the background: `markshot --quit; markshot --background &`.
+- **"Could not save the screenshot":** the message says why (disk full, no
+  permission, …); choose another folder in **Preferences → General**.
+- Run `markshot --background` in a terminal to see its log.
+
+## Translations
+
+MarkShot uses gettext (text domain `markshot`). `make pot` updates
+`po/markshot.pot`; add a translation as `po/<lang>.po` (for example with
+`msginit -i po/markshot.pot -l de -o po/de.po`) and list `<lang>` in
+`po/LINGUAS`. `make deb` compiles and installs it. To try one from the source
+tree, compile it to `<dir>/<lang>/LC_MESSAGES/markshot.mo` and start MarkShot
+with `MARKSHOT_LOCALE_DIR=<dir>`.
+
 ## Build from source
 
 ### Build the .deb (recommended)
@@ -126,7 +191,18 @@ Then:
 make run     # run from the source tree
 make test    # cargo test
 make lint    # rustfmt + clippy
+make check-data  # validate desktop, AppStream, schema, man page
 ```
+
+`tools/headless/` runs MarkShot in a private, invisible GNOME session for
+testing (see its README), and `tools/distro-test.sh` installs the built
+package in clean Ubuntu and Debian containers.
+
+### Releases
+
+Pushing a tag `vX.Y.Z` (matching the version in `Cargo.toml`) makes GitHub
+Actions build the amd64 and arm64 packages and attach them to a GitHub
+Release.
 
 `make deb-local` builds the `.deb` against the host's libraries; that package
 installs only on the same distro version or newer.
@@ -138,8 +214,12 @@ package can't change your personal settings itself):
 
 ```sh
 markshot --reset-shortcuts
+markshot --quit
 sudo apt remove markshot
 ```
+
+If you turned on the MarkShot Helper extension, it's removed with the package;
+GNOME forgets it at the next login.
 
 ## Licence
 
