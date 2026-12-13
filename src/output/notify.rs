@@ -7,7 +7,7 @@ use gtk::gio;
 
 use crate::APP_ID;
 
-/// "Screenshot saved" with Open / Show in Folder / Annotate buttons.
+/// "Screenshot saved" with Open / Show in Folder buttons.
 pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
     let name = path
         .file_name()
@@ -30,7 +30,6 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
         "app.show-in-folder",
         Some(&target),
     );
-    notification.add_button_with_target_value("Annotate", "app.editor", Some(&target));
     app.send_notification(Some("capture"), &notification);
 }
 

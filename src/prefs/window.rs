@@ -169,7 +169,7 @@ fn after_capture_group(settings: &gio::Settings) -> adw::PreferencesGroup {
         settings,
         SHOW_NOTIFICATION,
         "Show Notification",
-        "Notify after saving, with Open, Show in Folder and Annotate",
+        "Notify after saving, with Open and Show in Folder",
     ));
     group
 }

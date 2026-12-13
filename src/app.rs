@@ -99,7 +99,6 @@ pub fn command_action(command: &Command) -> Option<(&'static str, Option<glib::V
             "capture",
             Some(service::capture_param(*mode, *copy_only, *delay)),
         )),
-        Command::Editor(path) => Some(("editor", Some(path.to_string_lossy().to_variant()))),
         Command::Preferences => Some(("preferences", None)),
         Command::ResetShortcuts => Some(("reset-shortcuts", None)),
         Command::Quit => Some(("quit", None)),
@@ -156,11 +155,6 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
             .build()
     };
 
-    let editor = gio::ActionEntry::builder("editor")
-        .parameter_type(Some(&String::static_variant_type()))
-        .activate(|app: &adw::Application, _, _| not_available_yet(app, "The annotation editor"))
-        .build();
-
     let reset_shortcuts = {
         let service = Rc::clone(service);
         gio::ActionEntry::builder("reset-shortcuts")
@@ -203,7 +197,6 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         open_file,
         show_in_folder,
         launcher,
-        editor,
         reset_shortcuts,
         suspend_shortcuts,
         open_folder,
@@ -232,16 +225,6 @@ fn open_screenshots_folder(settings: &gio::Settings) {
         return;
     }
     notify::open_file(&dir);
-}
-
-/// Placeholder for features that arrive in later phases.
-fn not_available_yet(app: &adw::Application, what: &str) {
-    let notification = gio::Notification::new("Coming soon");
-    notification.set_body(Some(&format!(
-        "{what} isn't available yet. It arrives in an upcoming MarkShot update."
-    )));
-    notification.set_icon(&gio::ThemedIcon::new(APP_ID));
-    app.send_notification(Some("not-available-yet"), &notification);
 }
 
 #[cfg(test)]

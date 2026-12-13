@@ -5,8 +5,6 @@
 //! forwards that command to the running instance as a GAction, so shortcuts
 //! like `markshot --copy-region` reach the resident service instantly.
 
-use std::path::PathBuf;
-
 use clap::{ArgGroup, Parser};
 
 /// What to capture.
@@ -73,7 +71,6 @@ pub enum Command {
         copy_only: bool,
         delay: u32,
     },
-    Editor(PathBuf),
     Preferences,
     ResetShortcuts,
     Quit,
@@ -123,10 +120,6 @@ struct Cli {
     #[arg(long, group = "action")]
     copy_screen: bool,
 
-    /// Open an image in the annotation editor
-    #[arg(long, value_name = "FILE", group = "action")]
-    editor: Option<PathBuf>,
-
     /// Open Preferences
     #[arg(long, group = "action")]
     preferences: bool,
@@ -175,9 +168,6 @@ impl Cli {
             capture(CaptureMode::Region, true)
         } else if self.copy_screen {
             capture(CaptureMode::Monitor, true)
-        } else if let Some(path) = &self.editor {
-            // The running instance may have a different working directory.
-            Command::Editor(std::path::absolute(path).unwrap_or_else(|_| path.clone()))
         } else if self.preferences {
             Command::Preferences
         } else if self.reset_shortcuts {
@@ -261,15 +251,6 @@ mod tests {
     fn actions_are_mutually_exclusive() {
         assert!(parse_from(&["--region", "--screen"]).is_err());
         assert!(parse_from(&["--quit", "--background"]).is_err());
-    }
-
-    #[test]
-    fn editor_path_is_made_absolute() {
-        let Command::Editor(path) = parse_from(&["--editor", "shot.png"]).unwrap() else {
-            panic!("expected editor command");
-        };
-        assert!(path.is_absolute());
-        assert!(path.ends_with("shot.png"));
     }
 
     #[test]
