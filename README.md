@@ -4,15 +4,47 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 (Ubuntu 24.04+, Debian 13+, Linux Mint 22+, Pop!_OS 24.04+), written in Rust
 with GTK4 and libadwaita.
 
-- A **launcher** opened by one shortcut (like GNOME's Print screenshot UI):
-  region, screen or window, pointer, delay, Capture or Copy.
-- **Markers** drawn right on the selection: pen, highlighter, line, arrow,
-  rectangle, ellipse, text, numbered markers and pixelate.
-- **Quick Copy** straight to the clipboard, PNG / JPEG / WebP files, a tray
-  icon with recent screenshots, and global shortcuts.
+## Features
 
-Screen recording isn't part of MarkShot; use your desktop's own recorder
-(GNOME: Ctrl+Shift+Alt+R). See [PLAN.md](PLAN.md) for how it was built.
+**Capture**
+- **Region:** the screen freezes, you drag a selection, then copy, save or
+  mark it up. The last region can be remembered.
+- **Screen:** the whole desktop or one monitor.
+- **Window:** the window under the pointer, or the focused window (on GNOME
+  Wayland through a small helper extension that ships with MarkShot).
+- **Launcher:** one shortcut (Super+Shift+S, or Print if you choose) opens
+  a bar to pick Region, Screen or Window and what happens next.
+- **Delay** with a cancellable countdown, and an optional mouse pointer.
+
+**Markers** drawn right on the selection
+- Pen, highlighter, line, arrow, rectangle, ellipse, text, numbered steps and
+  pixelate.
+- The Select tool moves, restyles or deletes a marker; every change can be
+  undone and redone.
+
+**After capturing**
+- Copy to the clipboard, save automatically, or both. Files are PNG, JPEG or
+  WebP, with your own folder and file-name pattern.
+- A notification with Open and Show in Folder.
+- **Copy Text** reads the text in a selection and copies it (needs
+  `tesseract-ocr`).
+- **Pin** keeps a capture on screen as a small, zoomable window.
+- **Run After Saving** runs your own command on each file, such as an upload
+  script; a link it prints shows up in the notification.
+
+**Everyday use**
+- A top-bar menu with quick actions and recent screenshots.
+- Global shortcuts you can change, with conflict warnings; MarkShot can take
+  over the Print key and gives GNOME's keys back when you switch it off.
+- A command line for scripts (`--region`, `--screen`, `--window`,
+  `--active-window`, `--delay N`, `--extract-text`, …) and a man page.
+- Error notifications explain the problem and offer **Try Again**.
+- Ready for translation (no translations ship yet).
+
+**Left out on purpose:** a separate annotation editor (markers cover it),
+blur (pixelate does the same job) and screen recording. For recording, use
+your desktop's own recorder (GNOME: Ctrl+Shift+Alt+R). See
+[PLAN.md](PLAN.md) for how MarkShot was built.
 
 ## Install
 
