@@ -188,6 +188,10 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
             .build()
     };
 
+    let about = gio::ActionEntry::builder("about")
+        .activate(|app: &adw::Application, _, _| prefs::about::present(app))
+        .build();
+
     let quit = gio::ActionEntry::builder("quit")
         .activate(|app: &adw::Application, _, _| app.quit())
         .build();
@@ -201,6 +205,7 @@ fn install_actions(app: &adw::Application, service: &Rc<Service>) {
         suspend_shortcuts,
         open_folder,
         preferences,
+        about,
         quit,
     ]);
 }

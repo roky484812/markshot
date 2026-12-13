@@ -53,6 +53,16 @@ fn build(app: &adw::Application, settings: &gio::Settings) -> adw::ApplicationWi
                 .build(),
         )
         .build();
+    let menu = gio::Menu::new();
+    menu.append(Some("About MarkShot"), Some("app.about"));
+    header.pack_end(
+        &gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Main Menu")
+            .menu_model(&menu)
+            .primary(true)
+            .build(),
+    );
 
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);

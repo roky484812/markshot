@@ -21,6 +21,7 @@ pub enum TrayAction {
     OpenFile(PathBuf),
     OpenFolder,
     Preferences,
+    About,
     Quit,
 }
 
@@ -204,6 +205,7 @@ impl ksni::Tray for MarkTray {
             recent_menu(&self.recent),
             action_item("Open Screenshots Folder", TrayAction::OpenFolder),
             action_item("Preferences", TrayAction::Preferences),
+            action_item("About MarkShot", TrayAction::About),
             action_item("Quit MarkShot", TrayAction::Quit),
         ]
     }

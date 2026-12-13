@@ -186,6 +186,7 @@ impl Service {
                 .activate_action("open-file", Some(&path.to_string_lossy().to_variant())),
             TrayAction::OpenFolder => self.app.activate_action("open-folder", None),
             TrayAction::Preferences => self.app.activate_action("preferences", None),
+            TrayAction::About => self.app.activate_action("about", None),
             TrayAction::Quit => self.app.activate_action("quit", None),
         }
     }
