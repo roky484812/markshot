@@ -20,6 +20,8 @@ const HELPER_BUS: &str = "io.github.roky.MarkShot.Helper";
 const HELPER_PATH: &str = "/io/github/roky/MarkShot/Helper";
 const HELPER_IFACE: &str = "io.github.roky.MarkShot.Helper";
 const TIMEOUT: Duration = Duration::from_millis(800);
+/// Encoding a PNG of a large desktop takes a while.
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Where window positions come from in this session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +123,24 @@ pub async fn pointer() -> Option<(f64, f64)> {
     Some((f64::from(x), f64::from(y)))
 }
 
+/// A PNG of the whole desktop from the helper (version 2 and later), taken
+/// without GNOME's flash and shutter sound. `None` if the helper isn't
+/// running or can't.
+pub async fn helper_screenshot() -> Option<Vec<u8>> {
+    let reply = helper_call_with("Screenshot", "(s)", SCREENSHOT_TIMEOUT).await?;
+    let (path,) = reply.get::<(String,)>()?;
+    let file = gio::File::for_path(&path);
+    let bytes = file
+        .load_contents_future()
+        .await
+        .ok()
+        .map(|(bytes, _)| bytes.to_vec());
+    if let Err(err) = file.delete_future(glib::Priority::DEFAULT).await {
+        eprintln!("markshot: could not remove {path}: {err}");
+    }
+    bytes
+}
+
 /// The helper's interface version, if it is running (anyone may read it).
 pub async fn helper_version() -> Option<u32> {
     let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;
@@ -141,6 +161,10 @@ pub async fn helper_version() -> Option<u32> {
 }
 
 async fn helper_call(method: &str, reply: &str) -> Option<glib::Variant> {
+    helper_call_with(method, reply, TIMEOUT).await
+}
+
+async fn helper_call_with(method: &str, reply: &str, timeout: Duration) -> Option<glib::Variant> {
     // The session connection GApplication uses, so the helper sees the
     // owner of MarkShot's bus name.
     let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;
@@ -153,7 +177,7 @@ async fn helper_call(method: &str, reply: &str) -> Option<glib::Variant> {
             None,
             Some(glib::VariantTy::new(reply).ok()?),
             gio::DBusCallFlags::NO_AUTO_START,
-            TIMEOUT.as_millis() as i32,
+            timeout.as_millis() as i32,
         )
         .await
         .ok()

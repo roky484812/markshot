@@ -100,10 +100,13 @@ fn helper_row() -> adw::ActionRow {
 fn describe(state: &Helper) -> String {
     match state {
         Helper::Running => {
-            "On: hover over a window in the launcher's Window mode to pick it".into()
+            "On: hover over a window in the launcher's Window mode to pick it. Screenshots \
+             are taken without GNOME's flash and shutter sound."
+                .into()
         }
-        Helper::Off => "Turn on the MarkShot Helper extension so MarkShot can find windows. \
-                        Without it, window capture uses GNOME's own screenshot tool."
+        Helper::Off => "Turn on the MarkShot Helper extension so MarkShot can find windows \
+                        and take screenshots without GNOME's flash and shutter sound. Without \
+                        it, window capture uses GNOME's own screenshot tool."
             .into(),
         Helper::Broken(why) => fill(
             &tr("The MarkShot Helper extension isn't working: {}"),

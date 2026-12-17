@@ -630,20 +630,20 @@ msgstr ""
 msgid "Checking…"
 msgstr ""
 
-#: src/prefs/window_detection.rs:109
+#: src/prefs/window_detection.rs:112
 #, no-c-format
 msgid "The MarkShot Helper extension isn't working: {}"
 msgstr ""
 
-#: src/prefs/window_detection.rs:142
+#: src/prefs/window_detection.rs:145
 msgid "it failed to start"
 msgstr ""
 
-#: src/prefs/window_detection.rs:143
+#: src/prefs/window_detection.rs:146
 msgid "it doesn't support this GNOME version"
 msgstr ""
 
-#: src/prefs/window_detection.rs:145
+#: src/prefs/window_detection.rs:148
 msgid "it doesn't answer"
 msgstr ""
 

@@ -547,6 +547,13 @@ Implementation notes (as built):
   Each notification has a line on what to do next ("Paste it with Ctrl+V.",
   "Click to open it.") and shows the capture: the saved file, or a 256 px PNG
   thumbnail (`gio::BytesIcon`) when nothing was saved; MarkShot's icon otherwise.
+- No flash: GNOME's screenshot portal always asks the shell for its flash and
+  shutter sound. On GNOME, helper version 2 adds `Screenshot`, which runs
+  `Shell.Screenshot` itself without them and returns a PNG in
+  `$XDG_RUNTIME_DIR/markshot/` (MarkShot deletes it). Still answers only the
+  owner of MarkShot's bus name, and obeys `disable-save-to-disk` like GNOME's
+  own service. Without the helper (or helper 1) MarkShot uses the portal.
+  Tested in the headless shell: only `Helper.Screenshot` was called.
 - **Clipboard:** the app holds itself alive while it owns the clipboard, even with
   "Run in background" off.
 - Preferences gained **After Capture** (copy to clipboard, notification) and

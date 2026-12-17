@@ -519,6 +519,19 @@ async fn grab_desktop() -> Result<RgbaImage, CaptureError> {
         }
     }
 
+    // On GNOME the helper extension captures without the portal's flash and
+    // shutter sound; without it (or if it fails) use the portal.
+    if windows::source() == windows::Source::GnomeHelper
+        && let Some(png) = windows::helper_screenshot().await
+    {
+        match decode_png(png).await {
+            Ok(image) => return Ok(image),
+            Err(err) => {
+                eprintln!("markshot: helper screenshot unreadable, using the portal: {err}")
+            }
+        }
+    }
+
     let png = portal::screenshot().await?;
     decode_png(png).await
 }

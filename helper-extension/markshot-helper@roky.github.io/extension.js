@@ -1,18 +1,23 @@
 // MarkShot Helper: tells MarkShot where windows and the pointer are, so it
-// can capture a window on Wayland (apps can't find that out themselves).
-// It captures nothing and has no UI. Only the running MarkShot app (the owner
-// of its bus name) may ask: window titles can be private.
+// can capture a window on Wayland (apps can't find that out themselves), and
+// takes screenshots for it without the flash and shutter sound GNOME's
+// screenshot portal always adds. It has no UI. Only the running MarkShot app
+// (the owner of its bus name) may ask: window titles and the screen can be
+// private.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const APP_ID = 'io.github.roky.MarkShot';
 const BUS_NAME = 'io.github.roky.MarkShot.Helper';
 const OBJECT_PATH = '/io/github/roky/MarkShot/Helper';
-const VERSION = 1;
+const VERSION = 2;
+
+Gio._promisify(Shell.Screenshot.prototype, 'screenshot');
 
 const IFACE = `<node>
   <interface name="io.github.roky.MarkShot.Helper">
@@ -26,6 +31,12 @@ const IFACE = `<node>
     <method name="GetPointer">
       <arg type="i" name="x" direction="out"/>
       <arg type="i" name="y" direction="out"/>
+    </method>
+    <!-- Since version 2. A PNG of the whole desktop, without the pointer,
+         the flash or the shutter sound; returns the path of the file, in
+         MarkShot's runtime folder. The caller deletes it. -->
+    <method name="Screenshot">
+      <arg type="s" name="path" direction="out"/>
     </method>
     <property name="Version" type="u" access="read"/>
   </interface>
@@ -76,6 +87,33 @@ class Helper {
             return;
         const [x, y] = global.get_pointer();
         invocation.return_value(new GLib.Variant('(ii)', [x, y]));
+    }
+
+    async ScreenshotAsync(_params, invocation) {
+        if (!this._allowed(invocation))
+            return;
+        // Same rule as GNOME's own screenshot service.
+        const lockdown = new Gio.Settings({schema_id: 'org.gnome.desktop.lockdown'});
+        if (lockdown.get_boolean('disable-save-to-disk')) {
+            invocation.return_error_literal(Gio.DBusError, Gio.DBusError.ACCESS_DENIED,
+                'Saving to disk is disabled');
+            return;
+        }
+        try {
+            const dir = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'markshot']);
+            GLib.mkdir_with_parents(dir, 0o700);
+            const path = GLib.build_filenamev([dir, 'screen.png']);
+            const stream = Gio.File.new_for_path(path).replace(null, false,
+                Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+            try {
+                await new Shell.Screenshot().screenshot(false, stream);
+            } finally {
+                stream.close(null);
+            }
+            invocation.return_value(new GLib.Variant('(s)', [path]));
+        } catch (e) {
+            invocation.return_error_literal(Gio.DBusError, Gio.DBusError.FAILED, e.message);
+        }
     }
 
     _allowed(invocation) {

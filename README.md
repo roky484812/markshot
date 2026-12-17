@@ -170,8 +170,9 @@ depends on the session:
 - **GNOME on Wayland:** the package installs a small, optional GNOME Shell
   extension, *MarkShot Helper*. Turn it on in **Preferences → Capture →
   Window Detection** (right after installing, log out and back in once so
-  GNOME finds it). It only tells MarkShot where windows and the pointer are,
-  and answers nobody else. Then the launcher's **Window** mode (Alt+W)
+  GNOME finds it). It tells MarkShot where windows and the pointer are, and
+  takes screenshots without GNOME's flash and shutter sound (the screenshot
+  portal always plays them); it answers nobody else. Then the launcher's **Window** mode (Alt+W)
   highlights the window under the pointer and a click picks it.
 - **X11 sessions:** windows are found directly; nothing to turn on.
 - **Elsewhere** (or with the helper off): window capture opens the desktop's

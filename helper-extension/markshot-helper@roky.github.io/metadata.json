@@ -1,7 +1,7 @@
 {
     "uuid": "markshot-helper@roky.github.io",
     "name": "MarkShot Helper",
-    "description": "Lets MarkShot find windows for window screenshots. It has no user interface and captures nothing; it only tells MarkShot where windows are and where the pointer is.",
+    "description": "Lets MarkShot find windows for window screenshots and take screenshots without GNOME's flash and shutter sound. It has no user interface and answers only the running MarkShot app.",
     "shell-version": ["45", "46", "47", "48", "49", "50"],
     "url": "https://github.com/roky484812/markshot"
 }
