@@ -386,6 +386,11 @@ markshot --quit
 
 Each phase: goal → tasks → files → done when → commits.
 
+Versions: the tags below (v0.1.0 … v1.2.3) were local development milestones
+and were never published. The first public release, on 2026-12-17, is
+**1.0.0**; it has everything in this plan. Notes that say "1.0.0" after
+phase 10 mean that public release.
+
 ### Phase 0: Toolchain, repository, and an installable "hello" `.deb`
 
 **Goal:** prove the build and packaging path on day one.
@@ -443,7 +448,7 @@ Tasks
    Open MarkShot… · Rectangular Region · All Screens · Current Screen ·
    Active Window · Window Under Cursor · **Quick Copy ▸** (Region / Screen) ·
    Delay ▸ · Open Screenshots Folder · Preferences · Quit.
-   (Trimmed in 1.2.4, see the notes below.)
+   (Trimmed in 1.0.0, see the notes below.)
    Clicks send an `Action` over `async_channel` to the main thread.
 4. `service.rs` starts or stops the tray on `changed::show-tray-icon`.
 5. `prefs/window.rs`: a Preferences window (`adw::ApplicationWindow` with
@@ -461,17 +466,17 @@ Implementation notes (as built):
   `app.launcher`, `app.preferences`, `app.quit`, …). Forwarding takes ~35 ms.
 - `make run` sets `MARKSHOT_ICON_DIR` so the tray icon is found before the app is installed.
 - Captures started from the tray menu (and the launcher) wait 200 ms (the
-  shell's 150 ms fade plus a margin; 350 ms in 1.2.4 felt slow) before
+  shell's 150 ms fade plus a margin; 350 ms at first felt slow) before
   grabbing the screen: the click arrives while the shell is still fading the
-  menu out, and grabbing at once put the menu in the screenshot (fixed in 1.2.4).
+  menu out, and grabbing at once put the menu in the screenshot (fixed in 1.0.0).
 - Tray items show their keyboard shortcut at the right (`Rectangular Region
   Super+Shift+Print`), including the Print key takeover's keys, and update when
   the shortcuts change. It is part of the label text because GNOME's AppIndicator
-  extension ignores dbusmenu's `shortcut` property (added in 1.2.4).
+  extension ignores dbusmenu's `shortcut` property (added in 1.0.0).
   Thin spaces push the shortcut right: the service measures the labels in the
   interface font (the shell's menus use it too), so the shortcuts end in one
   column at the menu's right edge, to within a thin space.
-- 1.2.4 trims the tray menu to what the desktop's own screenshot tool doesn't
+- 1.0.0 trims the tray menu to what the desktop's own screenshot tool doesn't
   do: Open MarkShot… · Rectangular Region · Open Screenshots Folder ·
   Preferences · About · Quit. Gone: All Screens, Current Screen, Active Window,
   Window Under Cursor, Quick Copy ▸, Delay ▸ and Recent Screenshots ▸. Their
@@ -541,7 +546,7 @@ Implementation notes (as built):
 - **Toast = transparent fullscreen window.** It provides the focus GNOME requires
   to set the clipboard, and the compositor opens it on the pointer's monitor,
   which defines "Current Screen" (apps can't read the pointer on Wayland).
-  Since 1.2.4 it is invisible and closes as soon as the clipboard is set;
+  Since 1.0.0 it is invisible and closes as soon as the clipboard is set;
   "Copied", "Saved" and "No text found" are desktop notifications instead of
   a pill on screen for 1.2 s. Text recognition runs before it opens.
   Each notification has a line on what to do next ("Paste it with Ctrl+V.",
@@ -989,7 +994,7 @@ Tasks
    (lossless), all via the `image` crate, so no system loaders are needed.
    JPEG drops the alpha channel. Preferences → Saving gets a Format row and a
    Quality row shown only for JPEG. The clipboard always gets PNG.
-2. Recent captures (removed in 1.2.4): the last 5 saved files (`recent-captures`) in a tray
+2. Recent captures (removed in 1.0.0): the last 5 saved files (`recent-captures`) in a tray
    submenu "Recent Screenshots"; a click opens the file. Files that no longer
    exist are left out.
 3. About: `adw::AboutDialog` from a menu in the Preferences header bar and

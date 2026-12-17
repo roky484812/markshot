@@ -24,89 +24,9 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.2.3" date="2026-12-13">
+    <release version="1.0.0" date="2026-12-17">
       <description>
-        <p>A delayed capture is taken straight after the countdown, with your markers.</p>
-      </description>
-    </release>
-    <release version="1.2.2" date="2026-12-13">
-      <description>
-        <p>With a capture delay set, markers can be drawn right after selecting and carry over past the countdown.</p>
-      </description>
-    </release>
-    <release version="1.2.1" date="2026-12-13">
-      <description>
-        <p>With a capture delay set, markers can be drawn after the countdown.</p>
-      </description>
-    </release>
-    <release version="1.2.0" date="2026-12-13">
-      <description>
-        <p>Run a command, such as an upload script, after each saved screenshot.</p>
-      </description>
-    </release>
-    <release version="1.1.0" date="2026-12-13">
-      <description>
-        <p>Copy the text in a selection (with tesseract), and pin a selection to the screen.</p>
-      </description>
-    </release>
-    <release version="1.0.0" date="2026-12-13">
-      <description>
-        <p>First stable release: clearer error messages with Try Again, translation support and a man page.</p>
-      </description>
-    </release>
-    <release version="0.9.0" date="2026-12-13">
-      <description>
-        <p>Save screenshots as PNG, JPEG or lossless WebP, open recent screenshots from the top-bar menu, and an About dialog.</p>
-      </description>
-    </release>
-    <release version="0.8.1" date="2026-12-13">
-      <description>
-        <p>The Blur marker is removed; Pixelate does the same job.</p>
-      </description>
-    </release>
-    <release version="0.8.0" date="2026-12-13">
-      <description>
-        <p>Markers can be selected, moved, deleted and restyled, with undo, and a new Pixelate marker hides details. The notification's Annotate button is gone.</p>
-      </description>
-    </release>
-    <release version="0.7.0" date="2026-12-12">
-      <description>
-        <p>Window capture: the window under the pointer, the active window, and a Window mode in the launcher, with an optional GNOME helper for Wayland, direct support on X11 and the desktop's own picker elsewhere. Alt+Print joins the Print key takeover.</p>
-      </description>
-    </release>
-    <release version="0.6.0" date="2026-12-07">
-      <description>
-        <p>A launcher like GNOME's Print screen (region or screen, pointer, delay, Capture or Copy), global keyboard shortcuts with a Shortcuts page in Preferences, and an optional Print key takeover.</p>
-      </description>
-    </release>
-    <release version="0.5.0" date="2026-12-07">
-      <description>
-        <p>Delay countdown with Cancel, an option to include the mouse pointer, and a Capture page in Preferences.</p>
-      </description>
-    </release>
-    <release version="0.4.0" date="2026-12-06">
-      <description>
-        <p>Markers on the selection: pen, highlighter, line, arrow, rectangle, ellipse, text, numbered markers and blur, with undo/redo.</p>
-      </description>
-    </release>
-    <release version="0.3.0" date="2026-12-06">
-      <description>
-        <p>Region selection with resize handles, magnifier, keyboard controls and Capture / Copy buttons.</p>
-      </description>
-    </release>
-    <release version="0.2.0" date="2026-12-06">
-      <description>
-        <p>Full-screen and current-screen capture, saving, clipboard, notifications and Quick Copy.</p>
-      </description>
-    </release>
-    <release version="0.1.0" date="2026-12-06">
-      <description>
-        <p>Background service, top-bar icon with capture menu, command-line interface and Preferences.</p>
-      </description>
-    </release>
-    <release version="0.0.1" date="2026-12-06">
-      <description>
-        <p>Initial packaging skeleton.</p>
+        <p>First public release: capture a region, a screen or a window, mark it up, then copy, save, pin or copy the text, from a launcher, global shortcuts or the top-bar icon.</p>
       </description>
     </release>
   </releases>
