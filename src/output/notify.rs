@@ -34,6 +34,13 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
     app.send_notification(Some("capture"), &notification);
 }
 
+/// A short message with MarkShot's icon ("Copied to clipboard", …).
+pub fn info(app: &adw::Application, title: &str) {
+    let notification = gio::Notification::new(title);
+    notification.set_icon(&gio::ThemedIcon::new(APP_ID));
+    app.send_notification(Some("capture"), &notification);
+}
+
 /// A capture failed. Try Again runs `retry` (a detailed app action).
 pub fn failed(app: &adw::Application, message: &str, retry: (&str, Option<gtk::glib::Variant>)) {
     let notification = gio::Notification::new(tr("Screenshot failed").as_str());

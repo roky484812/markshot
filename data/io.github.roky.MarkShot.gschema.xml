@@ -76,7 +76,7 @@
     <key name="show-notification" type="b">
       <default>true</default>
       <summary>Show notification</summary>
-      <description>Show a notification with Open / Show in Folder after saving.</description>
+      <description>Show a notification after saving (with Open / Show in Folder) or copying a capture.</description>
     </key>
     <key name="show-magnifier" type="b">
       <default>true</default>

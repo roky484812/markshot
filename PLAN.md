@@ -541,6 +541,9 @@ Implementation notes (as built):
 - **Toast = transparent fullscreen window.** It provides the focus GNOME requires
   to set the clipboard, and the compositor opens it on the pointer's monitor,
   which defines "Current Screen" (apps can't read the pointer on Wayland).
+  Since 1.2.4 it is invisible and closes as soon as the clipboard is set;
+  "Copied", "Saved" and "No text found" are desktop notifications instead of
+  a pill on screen for 1.2 s. Text recognition runs before it opens.
 - **Clipboard:** the app holds itself alive while it owns the clipboard, even with
   "Run in background" off.
 - Preferences gained **After Capture** (copy to clipboard, notification) and

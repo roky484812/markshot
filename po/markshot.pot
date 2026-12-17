@@ -49,72 +49,48 @@ msgstr ""
 msgid "Pixelate"
 msgstr ""
 
-#: src/capture/mod.rs:49
+#: src/capture/mod.rs:47
 msgid "MarkShot isn't allowed to take screenshots. Allow it in Settings → Apps → MarkShot, then try again."
 msgstr ""
 
-#: src/capture/mod.rs:52
+#: src/capture/mod.rs:50
 msgid "No screenshot service was found. Install xdg-desktop-portal and the one for your desktop (xdg-desktop-portal-gnome or xdg-desktop-portal-kde), then log out and back in."
 msgstr ""
 
-#: src/capture/mod.rs:56
+#: src/capture/mod.rs:54
 #, no-c-format
 msgid "The screenshot service failed: {}"
 msgstr ""
 
-#: src/capture/mod.rs:59
+#: src/capture/mod.rs:57
 #, no-c-format
 msgid "Could not read the screenshot: {}"
 msgstr ""
 
-#: src/capture/mod.rs:62
+#: src/capture/mod.rs:60
 #, no-c-format
 msgid "Could not save the screenshot: {}"
 msgstr ""
 
-#: src/capture/mod.rs:64
+#: src/capture/mod.rs:62
 #, no-c-format
 msgid "Could not read the text: {}"
 msgstr ""
 
-#: src/capture/mod.rs:181
-msgid "Reading text…"
-msgstr ""
-
-#: src/capture/mod.rs:185
-msgid "Couldn't read the text"
-msgstr ""
-
-#: src/capture/mod.rs:191
+#: src/capture/mod.rs:182
 msgid "No text found"
 msgstr ""
 
-#: src/capture/mod.rs:194
-msgid "Text copied to clipboard"
-msgstr ""
-
-#: src/capture/mod.rs:199 src/capture/mod.rs:479
+#: src/capture/mod.rs:194 src/capture/mod.rs:455
 msgid "Couldn't copy: MarkShot didn't get focus"
 msgstr ""
 
-#: src/capture/mod.rs:463
-msgid "Couldn't save the screenshot"
+#: src/capture/mod.rs:196
+msgid "Text copied to clipboard"
 msgstr ""
 
-#: src/capture/mod.rs:474
-msgid "Saved and copied to clipboard"
-msgstr ""
-
-#: src/capture/mod.rs:475 src/output/notify.rs:24
-msgid "Screenshot saved"
-msgstr ""
-
-#: src/capture/mod.rs:476
+#: src/capture/mod.rs:475
 msgid "Copied to clipboard"
-msgstr ""
-
-#: src/capture/mod.rs:481
-msgid "Done"
 msgstr ""
 
 #: src/cli.rs:53
@@ -167,15 +143,19 @@ msgstr ""
 msgid "Also copied to the clipboard."
 msgstr ""
 
+#: src/output/notify.rs:24
+msgid "Screenshot saved"
+msgstr ""
+
 #: src/output/notify.rs:30
 msgid "Show in Folder"
 msgstr ""
 
-#: src/output/notify.rs:39
+#: src/output/notify.rs:46
 msgid "Screenshot failed"
 msgstr ""
 
-#: src/output/notify.rs:43
+#: src/output/notify.rs:50
 msgid "Try Again"
 msgstr ""
 
@@ -237,10 +217,6 @@ msgstr ""
 #: src/output/save.rs:136
 #, no-c-format
 msgid "{} Folder: {}"
-msgstr ""
-
-#: src/output/toast.rs:30
-msgid "Capturing…"
 msgstr ""
 
 #: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:216 src/overlay/launcher_bar.rs:324 src/prefs/window.rs:140 src/prefs/window.rs:151
@@ -563,7 +539,7 @@ msgid "Show Notification"
 msgstr ""
 
 #: src/prefs/window.rs:223
-msgid "Notify after saving, with Open and Show in Folder"
+msgid "Notify after saving or copying a capture"
 msgstr ""
 
 #: src/prefs/window.rs:230

@@ -25,8 +25,6 @@ use crate::settings::{
 };
 use geometry::Rect;
 
-/// How long the "Copied" / "Saved" toast stays up.
-const TOAST_DURATION: Duration = Duration::from_millis(1200);
 /// How long to wait for the toast to get focus before giving up on the clipboard.
 const FOCUS_TIMEOUT: Duration = Duration::from_millis(1500);
 
@@ -177,29 +175,26 @@ async fn copy_text(
     settings: &gio::Settings,
     image: RgbaImage,
 ) -> Result<(), CaptureError> {
-    let toast = Toast::show(app);
-    toast.set_message("edit-find-symbolic", &tr("Reading text…"));
-    let text = match ocr::recognise(image, &settings.string(OCR_LANGUAGES)).await {
-        Ok(text) => text,
-        Err(err) => {
-            toast.set_message("dialog-error-symbolic", &tr("Couldn't read the text"));
-            toast.close_after(TOAST_DURATION);
-            return Err(CaptureError::Text(err));
-        }
-    };
+    let text = ocr::recognise(image, &settings.string(OCR_LANGUAGES))
+        .await
+        .map_err(CaptureError::Text)?;
     if text.is_empty() {
-        toast.set_message("dialog-information-symbolic", &tr("No text found"));
-    } else if toast.wait_until_active(FOCUS_TIMEOUT).await {
-        clipboard::copy_text(app, &text);
-        toast.set_message("edit-copy-symbolic", &tr("Text copied to clipboard"));
-    } else {
-        eprintln!("markshot: the toast never got keyboard focus; clipboard not set");
-        toast.set_message(
-            "dialog-warning-symbolic",
-            &tr("Couldn't copy: MarkShot didn't get focus"),
-        );
+        notify::info(app, &tr("No text found"));
+        return Ok(());
     }
-    toast.close_after(TOAST_DURATION);
+    // Only a focused window may set the clipboard.
+    let toast = Toast::show(app);
+    let active = toast.wait_until_active(FOCUS_TIMEOUT).await;
+    if active {
+        clipboard::copy_text(app, &text);
+    }
+    toast.close();
+    if !active {
+        eprintln!("markshot: the toast never got keyboard focus; clipboard not set");
+        notify::info(app, &tr("Couldn't copy: MarkShot didn't get focus"));
+    } else if settings.boolean(SHOW_NOTIFICATION) {
+        notify::info(app, &tr("Text copied to clipboard"));
+    }
     Ok(())
 }
 
@@ -420,8 +415,8 @@ pub fn desktop_layout() -> Option<Rect> {
     geometry::bounding_box(&monitors)
 }
 
-/// Save and/or copy `image` per the settings, then report the result in the
-/// toast and a notification. `copied` means it is already on the clipboard.
+/// Save and/or copy `image` per the settings, close the toast and report the
+/// result in a notification. `copied` means it is already on the clipboard.
 async fn deliver(
     app: &adw::Application,
     settings: &gio::Settings,
@@ -454,40 +449,31 @@ async fn deliver(
         false
     };
     drop(image);
+    // Its job is done: the rest is reported as notifications.
+    toast.close();
+    if copy && !copied {
+        notify::info(app, &tr("Couldn't copy: MarkShot didn't get focus"));
+    }
 
     let saved = match save_job {
         None => None,
         Some(job) => match job.await {
             Ok(Ok(path)) => Some(path),
-            failure => {
-                toast.set_message("dialog-error-symbolic", &tr("Couldn't save the screenshot"));
-                toast.close_after(TOAST_DURATION);
-                return Err(CaptureError::Save(match failure {
-                    Ok(Err(err)) => err,
-                    _ => "the save task crashed".to_owned(),
-                }));
-            }
+            Ok(Err(err)) => return Err(CaptureError::Save(err)),
+            Err(_) => return Err(CaptureError::Save("the save task crashed".to_owned())),
         },
     };
 
-    let (icon, text) = match (&saved, copied, copy) {
-        (Some(_), true, _) => ("emblem-ok-symbolic", tr("Saved and copied to clipboard")),
-        (Some(_), false, false) => ("emblem-ok-symbolic", tr("Screenshot saved")),
-        (None, true, _) => ("edit-copy-symbolic", tr("Copied to clipboard")),
-        (_, false, true) => (
-            "dialog-warning-symbolic",
-            tr("Couldn't copy: MarkShot didn't get focus"),
-        ),
-        (None, false, false) => ("emblem-ok-symbolic", tr("Done")),
-    };
-    toast.set_message(icon, &text);
-    toast.close_after(TOAST_DURATION);
-
-    if let Some(path) = &saved {
-        if settings.boolean(SHOW_NOTIFICATION) {
-            notify::saved(app, path, copied);
+    let notify = settings.boolean(SHOW_NOTIFICATION);
+    match &saved {
+        Some(path) => {
+            if notify {
+                notify::saved(app, path, copied);
+            }
+            command::run_after_save(app, &settings.string(AFTER_SAVE_COMMAND), path);
         }
-        command::run_after_save(app, &settings.string(AFTER_SAVE_COMMAND), path);
+        None if copied && notify => notify::info(app, &tr("Copied to clipboard")),
+        None => {}
     }
     Ok(())
 }

@@ -1,18 +1,9 @@
 /* MarkShot application styles. Editor styles are added in a later phase. */
 
-/* Toast: transparent fullscreen window with a pill at the bottom. */
+/* Toast: an invisible fullscreen window that only takes focus. */
 window.markshot-toast {
   background: transparent;
   box-shadow: none;
-}
-
-.markshot-toast-pill {
-  margin-bottom: 72px;
-  padding: 12px 22px;
-  border-radius: 999px;
-  background-color: alpha(black, 0.78);
-  color: white;
-  font-weight: bold;
 }
 
 /* Region overlay: the frozen screenshot covers the window completely. */

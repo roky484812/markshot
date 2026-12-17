@@ -220,7 +220,7 @@ fn after_capture_group(settings: &gio::Settings) -> adw::PreferencesGroup {
         settings,
         SHOW_NOTIFICATION,
         tr("Show Notification").as_str(),
-        tr("Notify after saving, with Open and Show in Folder").as_str(),
+        tr("Notify after saving or copying a capture").as_str(),
     ));
     group
 }

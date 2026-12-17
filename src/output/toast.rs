@@ -1,14 +1,14 @@
-//! A short on-screen message ("Copied to clipboard", "Screenshot saved").
+//! An invisible, focused window shown for a moment after a capture.
 //!
-//! The toast is a transparent fullscreen window with a pill at the bottom.
-//! Being a real, focused window matters on Wayland:
+//! It is a transparent fullscreen window with nothing in it, closed as soon as
+//! its job is done; results are reported as desktop notifications. Being a
+//! real, focused window matters on Wayland:
 //! - GNOME only lets a focused client set the clipboard;
 //! - the compositor opens it on the monitor with the pointer, which tells us
 //!   which screen "Current Screen" means (apps can't read the pointer position);
 //! - the pointer event it gets when it appears says where the pointer is, for
 //!   "Include pointer".
 
-use crate::i18n::tr;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -18,26 +18,12 @@ use gtk::{gdk, glib};
 
 pub struct Toast {
     window: gtk::Window,
-    icon: gtk::Image,
-    label: gtk::Label,
     /// First pointer position seen over the toast (window coordinates).
     pointer: Rc<Cell<Option<(f64, f64)>>>,
 }
 
 impl Toast {
     pub fn show(app: &adw::Application) -> Self {
-        let icon = gtk::Image::from_icon_name("camera-photo-symbolic");
-        let label = gtk::Label::new(Some(tr("Capturing…").as_str()));
-        let pill = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(10)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::End)
-            .css_classes(["markshot-toast-pill"])
-            .build();
-        pill.append(&icon);
-        pill.append(&label);
-
         let window = gtk::Window::builder()
             .application(app)
             .title("MarkShot")
@@ -46,7 +32,6 @@ impl Toast {
             // size, a small centred window instead of one covering the screen
             // (so it also misses the pointer unless that is at the centre).
             .css_classes(["markshot-toast"])
-            .child(&pill)
             .build();
 
         // Any click or key dismisses it early.
@@ -92,12 +77,7 @@ impl Toast {
 
         window.fullscreen();
         window.present();
-        Self {
-            window,
-            icon,
-            label,
-            pointer,
-        }
+        Self { window, pointer }
     }
 
     /// The monitor the toast was opened on (the one with the pointer).
@@ -146,14 +126,8 @@ impl Toast {
         true
     }
 
-    pub fn set_message(&self, icon_name: &str, text: &str) {
-        self.icon.set_icon_name(Some(icon_name));
-        self.label.set_text(text);
-    }
-
-    /// Close the toast after `duration`.
-    pub fn close_after(self, duration: Duration) {
-        let window = self.window;
-        glib::timeout_add_local_once(duration, move || window.close());
+    /// Close the window now.
+    pub fn close(self) {
+        self.window.close();
     }
 }
