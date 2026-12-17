@@ -33,7 +33,8 @@ with GTK4 and libadwaita.
   script; a link it prints shows up in the notification.
 
 **Everyday use**
-- A small top-bar menu: open MarkShot, capture a region, open the screenshots folder.
+- A small top-bar menu: open MarkShot, capture a region, open the screenshots
+  folder. Middle-click the icon to capture a region straight away.
 - Global shortcuts you can change, with conflict warnings; MarkShot can take
   over the Print key and gives GNOME's keys back when you switch it off.
 - A command line for scripts (`--region`, `--screen`, `--window`,

@@ -476,6 +476,9 @@ Implementation notes (as built):
   Window Under Cursor, Quick Copy ▸, Delay ▸ and Recent Screenshots ▸. Their
   command-line flags and shortcuts stay; the delay is set in Preferences or the
   launcher. `recent-captures` (only the tray read it) is removed.
+- Middle-click on the tray icon starts Rectangular Region (SecondaryActivate);
+  left- and right-click open the menu. Right-click can't be used: GNOME's
+  AppIndicator extension always opens the menu on it and never tells the app.
 - Capture actions show a "Coming soon" notification until their phase lands.
 
 Done when: after install + login, the icon appears in the top bar; the

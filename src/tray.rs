@@ -92,7 +92,8 @@ fn action_item(label: &str, action: TrayAction) -> MenuItem<MarkTray> {
 }
 
 impl ksni::Tray for MarkTray {
-    // Left click opens the menu until the launcher exists (phase 6).
+    // Left click opens the menu at once (no Activate method, so GNOME does
+    // not wait for a double click).
     const MENU_ON_ACTIVATE: bool = true;
 
     fn id(&self) -> String {
@@ -118,6 +119,15 @@ impl ksni::Tray for MarkTray {
         // extension search *only* this path, without a theme index, so the
         // icon file must sit directly in it.
         std::env::var("MARKSHOT_ICON_DIR").unwrap_or_default()
+    }
+
+    // Middle-click: GNOME's AppIndicator extension sends SecondaryActivate
+    // (right-click always opens the menu there).
+    fn secondary_activate(&mut self, _x: i32, _y: i32) {
+        self.send(TrayAction::Capture {
+            mode: CaptureMode::Region,
+            copy_only: false,
+        });
     }
 
     fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
@@ -150,6 +160,22 @@ impl ksni::Tray for MarkTray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn middle_click_captures_a_region() {
+        use ksni::Tray;
+
+        let (tx, rx) = async_channel::unbounded();
+        let mut tray = MarkTray::new(tx);
+        tray.secondary_activate(0, 0);
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            TrayAction::Capture {
+                mode: CaptureMode::Region,
+                copy_only: false
+            }
+        );
+    }
 
     #[test]
     fn menu_items_send_actions() {
