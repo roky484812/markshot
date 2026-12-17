@@ -147,8 +147,8 @@ impl Service {
     /// Show the current keyboard shortcuts in the tray menu.
     fn update_tray_shortcuts(&self) {
         if let Some(handle) = self.tray.borrow().as_ref() {
-            let labels = shortcuts::labels(&self.settings);
-            handle.update(|tray| tray.shortcuts = labels);
+            let labels = tray_labels(&shortcuts::labels(&self.settings));
+            handle.update(|tray| tray.labels = labels);
         }
     }
 
@@ -192,6 +192,44 @@ impl Service {
             app.activate_action(action, param.as_ref());
         });
     }
+}
+
+/// Tray item labels with the shortcut on the right: `keys` by action id.
+///
+/// A tray menu item is one line of text (GNOME's AppIndicator extension
+/// ignores dbusmenu's shortcut property), so the shortcut is pushed right
+/// with thin spaces. Widths are measured in the interface font, which the
+/// shell's menus use too, so the shortcuts end in one column at the menu's
+/// right edge (to within a thin space).
+fn tray_labels(keys: &[(&'static str, String)]) -> Vec<(&'static str, String)> {
+    const PAD: &str = "\u{2009}"; // thin space
+    let probe = gtk::Label::new(None);
+    let width = |text: &str| f64::from(probe.create_pango_layout(Some(text)).size().0);
+    let pad = width(PAD).max(1.0);
+    let gap = width("\u{2003}\u{2003}\u{2003}"); // at least three em spaces
+
+    let rows: Vec<(&'static str, String, &str)> = tray::SHORTCUT_ITEMS
+        .iter()
+        .filter_map(|&id| {
+            let (_, accel) = keys.iter().find(|(action, _)| *action == id)?;
+            Some((id, tray::title(id), accel.as_str()))
+        })
+        .collect();
+    let edge = rows
+        .iter()
+        .map(|(_, title, accel)| width(title) + gap + width(accel))
+        .chain(tray::plain_titles().iter().map(|title| width(title)))
+        .fold(0.0, f64::max);
+
+    rows.into_iter()
+        .map(|(id, title, accel)| {
+            let room = edge - width(&title) - width(accel);
+            let count = (room / pad).round().max(1.0) as usize;
+            // Underscores would be read as mnemonics.
+            let label = format!("{title}{}{}", PAD.repeat(count), accel.replace('_', "__"));
+            (id, label)
+        })
+        .collect()
 }
 
 /// Parameter of the `app.capture` action: `(mode, copy_only, delay)`.

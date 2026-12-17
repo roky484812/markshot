@@ -463,10 +463,13 @@ Implementation notes (as built):
 - Captures started from the tray menu (and the launcher) wait 350 ms before
   grabbing the screen: the click arrives while the shell is still fading the
   menu out, and grabbing at once put the menu in the screenshot (fixed in 1.2.4).
-- Tray items show their keyboard shortcut after the label (`Rectangular Region
+- Tray items show their keyboard shortcut at the right (`Rectangular Region
   Super+Shift+Print`), including the Print key takeover's keys, and update when
   the shortcuts change. It is part of the label text because GNOME's AppIndicator
   extension ignores dbusmenu's `shortcut` property (added in 1.2.4).
+  Thin spaces push the shortcut right: the service measures the labels in the
+  interface font (the shell's menus use it too), so the shortcuts end in one
+  column at the menu's right edge, to within a thin space.
 - 1.2.4 trims the tray menu to what the desktop's own screenshot tool doesn't
   do: Open MarkShot… · Rectangular Region · Open Screenshots Folder ·
   Preferences · About · Quit. Gone: All Screens, Current Screen, Active Window,

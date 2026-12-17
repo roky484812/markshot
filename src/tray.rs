@@ -23,34 +23,56 @@ pub type Handle = ksni::blocking::Handle<MarkTray>;
 
 pub struct MarkTray {
     tx: async_channel::Sender<TrayAction>,
-    /// Keyboard shortcuts by action id (`launcher`, `region`, …), shown
-    /// after the items they run. Kept up to date by the service.
-    pub shortcuts: Vec<(&'static str, String)>,
+    /// Item labels with their keyboard shortcuts, by action id (`launcher`,
+    /// `region`). The service builds them (it can measure text, the tray
+    /// thread can't) and keeps them up to date.
+    pub labels: Vec<(&'static str, String)>,
 }
 
 impl MarkTray {
     pub fn new(tx: async_channel::Sender<TrayAction>) -> Self {
         Self {
             tx,
-            shortcuts: Vec::new(),
+            labels: Vec::new(),
         }
     }
 
-    /// `label` followed by the shortcut of action `id`, if it has one. The
-    /// shortcut goes in the label itself: GNOME's tray extension ignores the
-    /// menu protocol's own shortcut property.
-    fn with_shortcut(&self, label: &str, id: &str) -> String {
-        match self.shortcuts.iter().find(|(action, _)| *action == id) {
-            // Underscores would be read as mnemonics.
-            Some((_, keys)) => format!("{label}\u{2003}\u{2003}{}", keys.replace('_', "__")),
-            None => label.to_owned(),
-        }
+    /// The label of the item for action `id`: with its shortcut if the
+    /// service gave one, else the plain title.
+    fn label(&self, id: &str) -> String {
+        self.labels
+            .iter()
+            .find(|(action, _)| *action == id)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_else(|| title(id))
     }
 
     fn send(&self, action: TrayAction) {
         // Unbounded channel: this only fails once the app is shutting down.
         let _ = self.tx.try_send(action);
     }
+}
+
+/// Ids of the menu items that can show a shortcut.
+pub const SHORTCUT_ITEMS: [&str; 2] = ["launcher", "region"];
+
+/// The title of the item for action `id` (without its shortcut).
+pub fn title(id: &str) -> String {
+    match id {
+        "launcher" => tr("Open MarkShot…"),
+        "region" => tr(CaptureMode::Region.label()),
+        _ => String::new(),
+    }
+}
+
+/// Titles of the items that never show a shortcut.
+pub fn plain_titles() -> [String; 4] {
+    [
+        tr("Open Screenshots Folder"),
+        tr("Preferences"),
+        tr("About MarkShot"),
+        tr("Quit MarkShot"),
+    ]
 }
 
 /// Start the tray service. It keeps waiting if no tray host is running yet
@@ -106,27 +128,21 @@ impl ksni::Tray for MarkTray {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         // Only what the desktop's own screenshot tool doesn't do; whole
         // screens and windows are in the launcher and on the command line.
-        let region = CaptureMode::Region;
+        let [folder, preferences, about, quit] = plain_titles();
         vec![
+            action_item(&self.label("launcher"), TrayAction::Launcher),
             action_item(
-                &self.with_shortcut(&tr("Open MarkShot…"), "launcher"),
-                TrayAction::Launcher,
-            ),
-            action_item(
-                &self.with_shortcut(&tr(region.label()), "region"),
+                &self.label("region"),
                 TrayAction::Capture {
-                    mode: region,
+                    mode: CaptureMode::Region,
                     copy_only: false,
                 },
             ),
             MenuItem::Separator,
-            action_item(
-                tr("Open Screenshots Folder").as_str(),
-                TrayAction::OpenFolder,
-            ),
-            action_item(tr("Preferences").as_str(), TrayAction::Preferences),
-            action_item(tr("About MarkShot").as_str(), TrayAction::About),
-            action_item(tr("Quit MarkShot").as_str(), TrayAction::Quit),
+            action_item(&folder, TrayAction::OpenFolder),
+            action_item(&preferences, TrayAction::Preferences),
+            action_item(&about, TrayAction::About),
+            action_item(&quit, TrayAction::Quit),
         ]
     }
 }
@@ -157,15 +173,12 @@ mod tests {
             }
         );
 
-        tray.shortcuts = vec![("region", "Super+Shift+Print".to_owned())];
+        tray.labels = vec![("region", "Rectangular Region  Super+Shift+Print".to_owned())];
         let menu = tray.menu();
         let MenuItem::Standard(item) = &menu[1] else {
             panic!("expected a standard item");
         };
-        assert_eq!(
-            item.label,
-            "Rectangular Region\u{2003}\u{2003}Super+Shift+Print"
-        );
+        assert_eq!(item.label, "Rectangular Region  Super+Shift+Print");
         (item.activate)(&mut tray);
         assert_eq!(
             rx.try_recv().unwrap(),
