@@ -33,7 +33,7 @@ with GTK4 and libadwaita.
   script; a link it prints shows up in the notification.
 
 **Everyday use**
-- A top-bar menu with quick actions and recent screenshots.
+- A small top-bar menu: open MarkShot, capture a region, open the screenshots folder.
 - Global shortcuts you can change, with conflict warnings; MarkShot can take
   over the Print key and gives GNOME's keys back when you switch it off.
 - A command line for scripts (`--region`, `--screen`, `--window`,
@@ -152,8 +152,7 @@ Both use what is on screen when you press them, so the delay doesn't apply.
 Captures are saved to `~/Pictures/Screenshots` and copied to the clipboard;
 both can be changed in **Preferences → General**, along with the filename
 template and the format: PNG, JPEG (with a quality setting) or lossless WebP.
-The clipboard always gets PNG. The top-bar menu lists the last five saved
-screenshots under **Recent Screenshots**.
+The clipboard always gets PNG.
 
 **Run After Saving** (same page) runs a command with every saved screenshot,
 for example an upload script: `~/bin/upload %f`. `%f` becomes the file's path

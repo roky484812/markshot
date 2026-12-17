@@ -9,8 +9,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::settings::{
-    self, CAPTURE_DELAY, RECENT_CAPTURES, RUN_IN_BACKGROUND, SHORTCUTS_ENABLED, SHOW_TRAY_ICON,
-    START_ON_LOGIN, TAKEOVER_PRINT_KEY,
+    self, RUN_IN_BACKGROUND, SHORTCUTS_ENABLED, SHOW_TRAY_ICON, START_ON_LOGIN, TAKEOVER_PRINT_KEY,
 };
 use crate::shortcuts::{self, Shortcuts};
 use crate::tray::{self, MarkTray, TrayAction};
@@ -88,20 +87,6 @@ impl Service {
                 s.update_tray_shortcuts();
             });
         }
-        self.watch(CAPTURE_DELAY, |s| {
-            let delay = settings::capture_delay(&s.settings);
-            if let Some(handle) = s.tray.borrow().as_ref() {
-                handle.update(|tray| tray.delay = delay);
-            }
-        });
-
-        self.watch(RECENT_CAPTURES, |s| {
-            let recent = settings::recent_captures(&s.settings);
-            if let Some(handle) = s.tray.borrow().as_ref() {
-                handle.update(|tray| tray.recent = recent);
-            }
-        });
-
         self.update_tray();
         self.update_hold();
         self.update_autostart();
@@ -146,11 +131,7 @@ impl Service {
         let running = self.tray.borrow().is_some();
 
         if wanted && !running {
-            let tray = MarkTray::new(
-                self.tray_tx.clone(),
-                settings::capture_delay(&self.settings),
-                settings::recent_captures(&self.settings),
-            );
+            let tray = MarkTray::new(self.tray_tx.clone());
             match tray::spawn(tray) {
                 Ok(handle) => {
                     *self.tray.borrow_mut() = Some(handle);
@@ -195,14 +176,6 @@ impl Service {
                 let delay = settings::capture_delay(&self.settings);
                 self.after_menu_closes("capture", Some(capture_param(mode, copy_only, delay)));
             }
-            TrayAction::SetDelay(delay) => {
-                if let Err(err) = self.settings.set_int(CAPTURE_DELAY, delay as i32) {
-                    eprintln!("markshot: could not save the delay: {err}");
-                }
-            }
-            TrayAction::OpenFile(path) => self
-                .app
-                .activate_action("open-file", Some(&path.to_string_lossy().to_variant())),
             TrayAction::OpenFolder => self.app.activate_action("open-folder", None),
             TrayAction::Preferences => self.app.activate_action("preferences", None),
             TrayAction::About => self.app.activate_action("about", None),

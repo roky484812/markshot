@@ -58,11 +58,6 @@
       <summary>JPEG quality</summary>
       <description>Quality (50–100) of JPEG screenshots.</description>
     </key>
-    <key name="recent-captures" type="as">
-      <default>[]</default>
-      <summary>Recent captures</summary>
-      <description>The last saved screenshots, newest first (listed in the top-bar menu).</description>
-    </key>
     <key name="after-save-command" type="s">
       <default>''</default>
       <summary>Command to run after saving</summary>

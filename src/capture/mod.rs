@@ -20,7 +20,7 @@ use crate::i18n::{fill, tr};
 use crate::output::{self, clipboard, command, notify, ocr, pin, save, toast::Toast};
 use crate::overlay;
 use crate::settings::{
-    self, AFTER_SAVE_COMMAND, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
+    AFTER_SAVE_COMMAND, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
     OCR_LANGUAGES, SHOW_NOTIFICATION,
 };
 use geometry::Rect;
@@ -484,7 +484,6 @@ async fn deliver(
     toast.close_after(TOAST_DURATION);
 
     if let Some(path) = &saved {
-        settings::add_recent_capture(settings, path);
         if settings.boolean(SHOW_NOTIFICATION) {
             notify::saved(app, path, copied);
         }

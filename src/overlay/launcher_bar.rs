@@ -9,7 +9,19 @@ use adw::prelude::*;
 use super::Action;
 use crate::i18n::{fill, tr};
 use crate::output::ocr;
-use crate::tray::{DELAY_CHOICES, delay_label};
+
+/// Delay choices offered in the launcher, in seconds.
+const DELAY_CHOICES: [u32; 6] = [0, 1, 2, 3, 5, 10];
+
+fn delay_label(seconds: u32) -> String {
+    match seconds {
+        0 => tr("No delay"),
+        n => fill(
+            &gettextrs::ngettext("{} second", "{} seconds", n),
+            &[&n.to_string()],
+        ),
+    }
+}
 
 /// What the launcher captures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

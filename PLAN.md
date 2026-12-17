@@ -344,7 +344,6 @@ the result is **exactly one file**.
 | `filename-template` | s | `'Screenshot_%Y%m%d_%H%M%S'` | General → Saving (live preview) |
 | `image-format` | s | `'png'` | General → Saving (png / jpeg / webp) — phase 9 |
 | `jpeg-quality` | i | `90` (50–100) | General → Saving, shown for JPEG — phase 9 |
-| `recent-captures` | as | `[]` | hidden (last 5 saved files, for the tray) — phase 9 |
 | `capture-delay` | i | `0` | Capture |
 | `include-pointer` | b | `false` | Capture |
 | `show-magnifier` | b | `true` | Capture → Region Selection |
@@ -444,6 +443,7 @@ Tasks
    Open MarkShot… · Rectangular Region · All Screens · Current Screen ·
    Active Window · Window Under Cursor · **Quick Copy ▸** (Region / Screen) ·
    Delay ▸ · Open Screenshots Folder · Preferences · Quit.
+   (Trimmed in 1.2.4, see the notes below.)
    Clicks send an `Action` over `async_channel` to the main thread.
 4. `service.rs` starts or stops the tray on `changed::show-tray-icon`.
 5. `prefs/window.rs`: a Preferences window (`adw::ApplicationWindow` with
@@ -467,6 +467,12 @@ Implementation notes (as built):
   Super+Shift+Print`), including the Print key takeover's keys, and update when
   the shortcuts change. It is part of the label text because GNOME's AppIndicator
   extension ignores dbusmenu's `shortcut` property (added in 1.2.4).
+- 1.2.4 trims the tray menu to what the desktop's own screenshot tool doesn't
+  do: Open MarkShot… · Rectangular Region · Open Screenshots Folder ·
+  Preferences · About · Quit. Gone: All Screens, Current Screen, Active Window,
+  Window Under Cursor, Quick Copy ▸, Delay ▸ and Recent Screenshots ▸. Their
+  command-line flags and shortcuts stay; the delay is set in Preferences or the
+  launcher. `recent-captures` (only the tray read it) is removed.
 - Capture actions show a "Coming soon" notification until their phase lands.
 
 Done when: after install + login, the icon appears in the top bar; the
@@ -962,7 +968,7 @@ Tasks
    (lossless), all via the `image` crate, so no system loaders are needed.
    JPEG drops the alpha channel. Preferences → Saving gets a Format row and a
    Quality row shown only for JPEG. The clipboard always gets PNG.
-2. Recent captures: the last 5 saved files (`recent-captures`) in a tray
+2. Recent captures (removed in 1.2.4): the last 5 saved files (`recent-captures`) in a tray
    submenu "Recent Screenshots"; a click opens the file. Files that no longer
    exist are left out.
 3. About: `adw::AboutDialog` from a menu in the Preferences header bar and
