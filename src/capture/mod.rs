@@ -175,11 +175,17 @@ async fn copy_text(
     settings: &gio::Settings,
     image: RgbaImage,
 ) -> Result<(), CaptureError> {
+    let picture = notify::thumbnail(&image);
     let text = ocr::recognise(image, &settings.string(OCR_LANGUAGES))
         .await
         .map_err(CaptureError::Text)?;
     if text.is_empty() {
-        notify::info(app, &tr("No text found"));
+        notify::info(
+            app,
+            &tr("No text found"),
+            &tr("Try a larger or sharper area, or check the text languages in Preferences."),
+            picture.as_ref(),
+        );
         return Ok(());
     }
     // Only a focused window may set the clipboard.
@@ -191,9 +197,19 @@ async fn copy_text(
     toast.close();
     if !active {
         eprintln!("markshot: the toast never got keyboard focus; clipboard not set");
-        notify::info(app, &tr("Couldn't copy: MarkShot didn't get focus"));
+        notify::info(
+            app,
+            &tr("Couldn't copy: MarkShot didn't get focus"),
+            &tr("Try again."),
+            picture.as_ref(),
+        );
     } else if settings.boolean(SHOW_NOTIFICATION) {
-        notify::info(app, &tr("Text copied to clipboard"));
+        notify::info(
+            app,
+            &tr("Text copied to clipboard"),
+            &tr("Paste it with Ctrl+V."),
+            picture.as_ref(),
+        );
     }
     Ok(())
 }
@@ -448,11 +464,19 @@ async fn deliver(
         }
         false
     };
+    let picture = (copy && save_job.is_none())
+        .then(|| notify::thumbnail(&image))
+        .flatten();
     drop(image);
     // Its job is done: the rest is reported as notifications.
     toast.close();
     if copy && !copied {
-        notify::info(app, &tr("Couldn't copy: MarkShot didn't get focus"));
+        notify::info(
+            app,
+            &tr("Couldn't copy: MarkShot didn't get focus"),
+            &tr("Try again."),
+            picture.as_ref(),
+        );
     }
 
     let saved = match save_job {
@@ -472,7 +496,12 @@ async fn deliver(
             }
             command::run_after_save(app, &settings.string(AFTER_SAVE_COMMAND), path);
         }
-        None if copied && notify => notify::info(app, &tr("Copied to clipboard")),
+        None if copied && notify => notify::info(
+            app,
+            &tr("Copied to clipboard"),
+            &tr("Paste it with Ctrl+V."),
+            picture.as_ref(),
+        ),
         None => {}
     }
     Ok(())

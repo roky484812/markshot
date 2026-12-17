@@ -544,6 +544,9 @@ Implementation notes (as built):
   Since 1.2.4 it is invisible and closes as soon as the clipboard is set;
   "Copied", "Saved" and "No text found" are desktop notifications instead of
   a pill on screen for 1.2 s. Text recognition runs before it opens.
+  Each notification has a line on what to do next ("Paste it with Ctrl+V.",
+  "Click to open it.") and shows the capture: the saved file, or a 256 px PNG
+  thumbnail (`gio::BytesIcon`) when nothing was saved; MarkShot's icon otherwise.
 - **Clipboard:** the app holds itself alive while it owns the clipboard, even with
   "Run in background" off.
 - Preferences gained **After Capture** (copy to clipboard, notification) and

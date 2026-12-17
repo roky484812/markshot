@@ -1,9 +1,11 @@
 //! Desktop notifications for finished and failed captures.
 
+use std::io::Cursor;
 use std::path::Path;
 
 use adw::prelude::*;
-use gtk::gio;
+use gtk::{gio, glib};
+use image::RgbaImage;
 
 use crate::APP_ID;
 use crate::i18n::tr;
@@ -15,9 +17,12 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let body = if copied {
-        format!("{name}\n{}", tr("Also copied to the clipboard."))
+        format!(
+            "{name}\n{}",
+            tr("Also copied to the clipboard: paste it with Ctrl+V.")
+        )
     } else {
-        name
+        format!("{name}\n{}", tr("Click to open it."))
     };
     let target = path.to_string_lossy().to_variant();
 
@@ -34,11 +39,33 @@ pub fn saved(app: &adw::Application, path: &Path, copied: bool) {
     app.send_notification(Some("capture"), &notification);
 }
 
-/// A short message with MarkShot's icon ("Copied to clipboard", …).
-pub fn info(app: &adw::Application, title: &str) {
+/// A short message with what to do next underneath, shown with `picture`
+/// (a thumbnail of the capture) or else MarkShot's icon.
+pub fn info(app: &adw::Application, title: &str, hint: &str, picture: Option<&gio::BytesIcon>) {
     let notification = gio::Notification::new(title);
-    notification.set_icon(&gio::ThemedIcon::new(APP_ID));
+    notification.set_body(Some(hint));
+    match picture {
+        Some(picture) => notification.set_icon(picture),
+        None => notification.set_icon(&gio::ThemedIcon::new(APP_ID)),
+    }
     app.send_notification(Some("capture"), &notification);
+}
+
+/// A small PNG of `image` to show in a notification.
+pub fn thumbnail(image: &RgbaImage) -> Option<gio::BytesIcon> {
+    const SIZE: u32 = 256;
+    let (width, height) = image.dimensions();
+    let scale = (f64::from(SIZE) / f64::from(width.max(height).max(1))).min(1.0);
+    let small = image::imageops::thumbnail(
+        image,
+        ((f64::from(width) * scale).round() as u32).max(1),
+        ((f64::from(height) * scale).round() as u32).max(1),
+    );
+    let mut png = Vec::new();
+    small
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .ok()?;
+    Some(gio::BytesIcon::new(&glib::Bytes::from_owned(png)))
 }
 
 /// A capture failed. Try Again runs `retry` (a detailed app action).
@@ -88,4 +115,18 @@ pub fn show_in_folder(app: &adw::Application, path: &Path) {
             }
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thumbnail_is_small_png() {
+        let image = RgbaImage::new(1920, 1080);
+        let icon = thumbnail(&image).expect("a thumbnail");
+        let png = icon.bytes();
+        let small = image::load_from_memory(&png).unwrap();
+        assert_eq!((small.width(), small.height()), (256, 144));
+    }
 }
