@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -14,6 +15,11 @@ use crate::settings::{
 use crate::shortcuts::{self, Shortcuts};
 use crate::tray::{self, MarkTray, TrayAction};
 use crate::{app, autostart, cli, cli::CaptureMode};
+
+/// How long to let the tray menu close before a capture it started grabs
+/// the screen. The tray reports the click while the shell is still fading
+/// the menu out, so grabbing at once puts the menu in the screenshot.
+const TRAY_MENU_CLOSE: Duration = Duration::from_millis(350);
 
 pub struct Service {
     app: adw::Application,
@@ -170,11 +176,10 @@ impl Service {
 
     fn handle_tray_action(&self, action: TrayAction) {
         match action {
-            TrayAction::Launcher => self.app.activate_action("launcher", None),
+            TrayAction::Launcher => self.after_menu_closes("launcher", None),
             TrayAction::Capture { mode, copy_only } => {
                 let delay = settings::capture_delay(&self.settings);
-                self.app
-                    .activate_action("capture", Some(&capture_param(mode, copy_only, delay)));
+                self.after_menu_closes("capture", Some(capture_param(mode, copy_only, delay)));
             }
             TrayAction::SetDelay(delay) => {
                 if let Err(err) = self.settings.set_int(CAPTURE_DELAY, delay as i32) {
@@ -189,6 +194,16 @@ impl Service {
             TrayAction::About => self.app.activate_action("about", None),
             TrayAction::Quit => self.app.activate_action("quit", None),
         }
+    }
+}
+
+impl Service {
+    /// Run a screen-grabbing action once the tray menu has left the screen.
+    fn after_menu_closes(&self, action: &'static str, param: Option<glib::Variant>) {
+        let app = self.app.clone();
+        glib::timeout_add_local_once(TRAY_MENU_CLOSE, move || {
+            app.activate_action(action, param.as_ref());
+        });
     }
 }
 
