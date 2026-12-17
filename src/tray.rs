@@ -12,7 +12,12 @@ use crate::i18n::tr;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
     Launcher,
-    Capture { mode: CaptureMode, copy_only: bool },
+    Capture {
+        mode: CaptureMode,
+        copy_only: bool,
+    },
+    /// Middle-click on the icon: capture a region at once (no menu to close).
+    RegionNow,
     OpenFolder,
     Preferences,
     About,
@@ -124,10 +129,7 @@ impl ksni::Tray for MarkTray {
     // Middle-click: GNOME's AppIndicator extension sends SecondaryActivate
     // (right-click always opens the menu there).
     fn secondary_activate(&mut self, _x: i32, _y: i32) {
-        self.send(TrayAction::Capture {
-            mode: CaptureMode::Region,
-            copy_only: false,
-        });
+        self.send(TrayAction::RegionNow);
     }
 
     fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
@@ -168,13 +170,7 @@ mod tests {
         let (tx, rx) = async_channel::unbounded();
         let mut tray = MarkTray::new(tx);
         tray.secondary_activate(0, 0);
-        assert_eq!(
-            rx.try_recv().unwrap(),
-            TrayAction::Capture {
-                mode: CaptureMode::Region,
-                copy_only: false
-            }
-        );
+        assert_eq!(rx.try_recv().unwrap(), TrayAction::RegionNow);
     }
 
     #[test]

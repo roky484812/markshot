@@ -18,7 +18,8 @@ use crate::{app, autostart, cli, cli::CaptureMode};
 /// How long to let the tray menu close before a capture it started grabs
 /// the screen. The tray reports the click while the shell is still fading
 /// the menu out, so grabbing at once puts the menu in the screenshot.
-const TRAY_MENU_CLOSE: Duration = Duration::from_millis(350);
+/// GNOME Shell's menus take 150 ms to fade out.
+const TRAY_MENU_CLOSE: Duration = Duration::from_millis(200);
 
 pub struct Service {
     app: adw::Application,
@@ -175,6 +176,12 @@ impl Service {
             TrayAction::Capture { mode, copy_only } => {
                 let delay = settings::capture_delay(&self.settings);
                 self.after_menu_closes("capture", Some(capture_param(mode, copy_only, delay)));
+            }
+            TrayAction::RegionNow => {
+                // Middle-click: no menu is open, so no need to wait.
+                let delay = settings::capture_delay(&self.settings);
+                let param = capture_param(CaptureMode::Region, false, delay);
+                self.app.activate_action("capture", Some(&param));
             }
             TrayAction::OpenFolder => self.app.activate_action("open-folder", None),
             TrayAction::Preferences => self.app.activate_action("preferences", None),

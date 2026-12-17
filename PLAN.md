@@ -460,7 +460,8 @@ Implementation notes (as built):
   to the running instance as a GAction (`app.capture` with `(mode, copy_only, delay)`,
   `app.launcher`, `app.preferences`, `app.quit`, …). Forwarding takes ~35 ms.
 - `make run` sets `MARKSHOT_ICON_DIR` so the tray icon is found before the app is installed.
-- Captures started from the tray menu (and the launcher) wait 350 ms before
+- Captures started from the tray menu (and the launcher) wait 200 ms (the
+  shell's 150 ms fade plus a margin; 350 ms in 1.2.4 felt slow) before
   grabbing the screen: the click arrives while the shell is still fading the
   menu out, and grabbing at once put the menu in the screenshot (fixed in 1.2.4).
 - Tray items show their keyboard shortcut at the right (`Rectangular Region
@@ -476,7 +477,8 @@ Implementation notes (as built):
   Window Under Cursor, Quick Copy ▸, Delay ▸ and Recent Screenshots ▸. Their
   command-line flags and shortcuts stay; the delay is set in Preferences or the
   launcher. `recent-captures` (only the tray read it) is removed.
-- Middle-click on the tray icon starts Rectangular Region (SecondaryActivate);
+- Middle-click on the tray icon starts Rectangular Region (SecondaryActivate)
+  at once, with no menu wait;
   left- and right-click open the menu. Right-click can't be used: GNOME's
   AppIndicator extension always opens the menu on it and never tells the app.
 - Capture actions show a "Coming soon" notification until their phase lands.

@@ -446,7 +446,7 @@ msgstr ""
 msgid "The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again."
 msgstr ""
 
-#: src/prefs/window.rs:59 src/tray.rs:73
+#: src/prefs/window.rs:59 src/tray.rs:78
 msgid "About MarkShot"
 msgstr ""
 
@@ -684,18 +684,18 @@ msgstr ""
 msgid "Copy the Current Screen"
 msgstr ""
 
-#: src/tray.rs:62
+#: src/tray.rs:67
 msgid "Open MarkShot…"
 msgstr ""
 
-#: src/tray.rs:71
+#: src/tray.rs:76
 msgid "Open Screenshots Folder"
 msgstr ""
 
-#: src/tray.rs:72
+#: src/tray.rs:77
 msgid "Preferences"
 msgstr ""
 
-#: src/tray.rs:74
+#: src/tray.rs:79
 msgid "Quit MarkShot"
 msgstr ""
