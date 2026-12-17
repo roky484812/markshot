@@ -12,7 +12,7 @@ jobs:
     # Oldest supported distro: the .deb built here installs on 24.04 and newer.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -52,7 +52,7 @@ jobs:
       - name: Build .deb
         run: packaging/build-deb.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: markshot-deb
           path: dist/*.deb
