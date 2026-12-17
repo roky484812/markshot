@@ -93,27 +93,27 @@ msgstr ""
 msgid "Text copied to clipboard"
 msgstr ""
 
-#: src/capture/mod.rs:199 src/capture/mod.rs:477
+#: src/capture/mod.rs:199 src/capture/mod.rs:479
 msgid "Couldn't copy: MarkShot didn't get focus"
 msgstr ""
 
-#: src/capture/mod.rs:461
+#: src/capture/mod.rs:463
 msgid "Couldn't save the screenshot"
 msgstr ""
 
-#: src/capture/mod.rs:472
+#: src/capture/mod.rs:474
 msgid "Saved and copied to clipboard"
 msgstr ""
 
-#: src/capture/mod.rs:473 src/output/notify.rs:24
+#: src/capture/mod.rs:475 src/output/notify.rs:24
 msgid "Screenshot saved"
 msgstr ""
 
-#: src/capture/mod.rs:474
+#: src/capture/mod.rs:476
 msgid "Copied to clipboard"
 msgstr ""
 
-#: src/capture/mod.rs:479
+#: src/capture/mod.rs:481
 msgid "Done"
 msgstr ""
 
@@ -196,7 +196,7 @@ msgstr ""
 msgid "MarkShot: Pinned Screenshot"
 msgstr ""
 
-#: src/output/pin.rs:96 src/overlay/action_bar.rs:69 src/overlay/launcher_bar.rs:221
+#: src/output/pin.rs:96 src/overlay/action_bar.rs:69 src/overlay/launcher_bar.rs:233
 msgid "Copy"
 msgstr ""
 
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Capturing…"
 msgstr ""
 
-#: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:204 src/overlay/launcher_bar.rs:312 src/prefs/window.rs:140 src/prefs/window.rs:151
+#: src/overlay/action_bar.rs:59 src/overlay/launcher_bar.rs:216 src/overlay/launcher_bar.rs:324 src/prefs/window.rs:140 src/prefs/window.rs:151
 msgid "Capture"
 msgstr ""
 
@@ -255,7 +255,7 @@ msgstr ""
 msgid "Capture the selection"
 msgstr ""
 
-#: src/overlay/action_bar.rs:70 src/overlay/launcher_bar.rs:224
+#: src/overlay/action_bar.rs:70 src/overlay/launcher_bar.rs:236
 msgid "Copy to the clipboard without saving (Ctrl+C)"
 msgstr ""
 
@@ -263,11 +263,11 @@ msgstr ""
 msgid "Copy Text"
 msgstr ""
 
-#: src/overlay/action_bar.rs:79 src/overlay/launcher_bar.rs:256
+#: src/overlay/action_bar.rs:79 src/overlay/launcher_bar.rs:268
 msgid "Copy the text in the selection (Ctrl+T)"
 msgstr ""
 
-#: src/overlay/action_bar.rs:86 src/overlay/launcher_bar.rs:262
+#: src/overlay/action_bar.rs:86 src/overlay/launcher_bar.rs:274
 msgid "Pin to the screen (Ctrl+P)"
 msgstr ""
 
@@ -287,68 +287,79 @@ msgstr ""
 msgid "MarkShot: Delay"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:111
+#: src/overlay/launcher_bar.rs:18
+msgid "No delay"
+msgstr ""
+
+#: src/overlay/launcher_bar.rs:123
 msgid "Region"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:112
+#: src/overlay/launcher_bar.rs:124
 msgid "Drag to select an area (Alt+R)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:117
+#: src/overlay/launcher_bar.rs:129
 msgid "Screen"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:118
+#: src/overlay/launcher_bar.rs:130
 msgid "Click a screen to capture it (Alt+S)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:124
+#: src/overlay/launcher_bar.rs:136
 msgid "Window"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:126
+#: src/overlay/launcher_bar.rs:138
 msgid "Click a window to capture it (Alt+W)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:128
+#: src/overlay/launcher_bar.rs:140
 msgid "Pick a window with the desktop's screenshot tool (Alt+W)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:138
+#: src/overlay/launcher_bar.rs:150
 msgid "Pointer"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:141
+#: src/overlay/launcher_bar.rs:153
 msgid "Include the mouse pointer (Alt+P)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:177
+#: src/overlay/launcher_bar.rs:189
 msgid "Close (Esc)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:208
+#: src/overlay/launcher_bar.rs:220
 msgid "Capture and save (Enter)"
 msgstr ""
 
-#: src/overlay/launcher_bar.rs:314
+#: src/overlay/launcher_bar.rs:326
 #, no-c-format
 msgid "Capture in {} s"
 msgstr ""
 
-#: src/overlay/mod.rs:560
+#: src/overlay/launcher_bar.rs:20
+#, no-c-format
+msgid "{} second"
+msgid_plural "{} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/overlay/mod.rs:542
 msgid "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:562
+#: src/overlay/mod.rs:544
 msgid "Select an area with text  ·  Enter to copy the text  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:564
+#: src/overlay/mod.rs:546
 msgid "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
 msgstr ""
 
-#: src/overlay/mod.rs:566
+#: src/overlay/mod.rs:548
 msgid "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
 msgstr ""
 
@@ -435,7 +446,7 @@ msgstr ""
 msgid "The top-bar icon needs tray support: install the AppIndicator extension (gnome-shell-extension-appindicator) and log in again."
 msgstr ""
 
-#: src/prefs/window.rs:59 src/tray.rs:214
+#: src/prefs/window.rs:59 src/tray.rs:73
 msgid "About MarkShot"
 msgstr ""
 
@@ -673,50 +684,18 @@ msgstr ""
 msgid "Copy the Current Screen"
 msgstr ""
 
-#: src/tray.rs:59
-msgid "No delay"
-msgstr ""
-
-#: src/tray.rs:97
-#, no-c-format
-msgid "Delay: {}"
-msgstr ""
-
-#: src/tray.rs:134
-msgid "Recent Screenshots"
-msgstr ""
-
-#: src/tray.rs:178
+#: src/tray.rs:62
 msgid "Open MarkShot…"
 msgstr ""
 
-#: src/tray.rs:186
-msgid "Quick Copy"
-msgstr ""
-
-#: src/tray.rs:189
-msgid "Region to Clipboard"
-msgstr ""
-
-#: src/tray.rs:196
-msgid "Current Screen to Clipboard"
-msgstr ""
-
-#: src/tray.rs:210
+#: src/tray.rs:71
 msgid "Open Screenshots Folder"
 msgstr ""
 
-#: src/tray.rs:213
+#: src/tray.rs:72
 msgid "Preferences"
 msgstr ""
 
-#: src/tray.rs:215
+#: src/tray.rs:74
 msgid "Quit MarkShot"
 msgstr ""
-
-#: src/tray.rs:61
-#, no-c-format
-msgid "{} second"
-msgid_plural "{} seconds"
-msgstr[0] ""
-msgstr[1] ""
