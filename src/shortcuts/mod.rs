@@ -139,6 +139,25 @@ pub fn takeover_available() -> bool {
     backend() == Backend::Gnome && takeover::available()
 }
 
+/// The keys bound right now, as menu labels, by action id (`launcher`,
+/// `region`, …). The Print key takeover's single keys come first.
+pub fn labels(settings: &gio::Settings) -> Vec<(&'static str, String)> {
+    let takeover = settings.boolean(TAKEOVER_PRINT_KEY) && takeover_available();
+    let mut bindings = wanted(settings, takeover);
+    bindings.sort_by_key(|b| ACTIONS.iter().any(|a| a.id == b.id));
+    bindings
+        .iter()
+        .filter_map(|b| {
+            let id = ACTIONS
+                .iter()
+                .find(|a| a.args == b.args.as_slice())
+                .map(|a| a.id)?;
+            let label = accel::Accel::parse(&b.accel)?.to_label();
+            Some((id, label))
+        })
+        .collect()
+}
+
 /// The shortcuts MarkShot wants registered now.
 fn wanted(settings: &gio::Settings, takeover: bool) -> Vec<Binding> {
     if !settings.boolean(SHORTCUTS_ENABLED) {

@@ -34,11 +34,30 @@ pub struct MarkTray {
     pub delay: u32,
     /// Recently saved files, newest first, mirrored from GSettings.
     pub recent: Vec<PathBuf>,
+    /// Keyboard shortcuts by action id (`launcher`, `region`, …), shown
+    /// after the items they run. Kept up to date by the service.
+    pub shortcuts: Vec<(&'static str, String)>,
 }
 
 impl MarkTray {
     pub fn new(tx: async_channel::Sender<TrayAction>, delay: u32, recent: Vec<PathBuf>) -> Self {
-        Self { tx, delay, recent }
+        Self {
+            tx,
+            delay,
+            recent,
+            shortcuts: Vec::new(),
+        }
+    }
+
+    /// `label` followed by the shortcut of action `id`, if it has one. The
+    /// shortcut goes in the label itself: GNOME's tray extension ignores the
+    /// menu protocol's own shortcut property.
+    fn with_shortcut(&self, label: &str, id: &str) -> String {
+        match self.shortcuts.iter().find(|(action, _)| *action == id) {
+            // Underscores would be read as mnemonics.
+            Some((_, keys)) => format!("{label}\u{2003}\u{2003}{}", keys.replace('_', "__")),
+            None => label.to_owned(),
+        }
     }
 
     fn send(&self, action: TrayAction) {
@@ -73,8 +92,8 @@ fn action_item(label: &str, action: TrayAction) -> MenuItem<MarkTray> {
     .into()
 }
 
-fn capture_item(mode: CaptureMode, copy_only: bool) -> MenuItem<MarkTray> {
-    action_item(&tr(mode.label()), TrayAction::Capture { mode, copy_only })
+fn capture_item(label: &str, mode: CaptureMode, copy_only: bool) -> MenuItem<MarkTray> {
+    action_item(label, TrayAction::Capture { mode, copy_only })
 }
 
 fn delay_menu(current: u32) -> MenuItem<MarkTray> {
@@ -175,29 +194,44 @@ impl ksni::Tray for MarkTray {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
-            action_item(tr("Open MarkShot…").as_str(), TrayAction::Launcher),
+            action_item(
+                &self.with_shortcut(&tr("Open MarkShot…"), "launcher"),
+                TrayAction::Launcher,
+            ),
             MenuItem::Separator,
-            capture_item(CaptureMode::Region, false),
-            capture_item(CaptureMode::Screen, false),
-            capture_item(CaptureMode::Monitor, false),
-            capture_item(CaptureMode::ActiveWindow, false),
-            capture_item(CaptureMode::Window, false),
+            capture_item(
+                &self.with_shortcut(&tr(CaptureMode::Region.label()), "region"),
+                CaptureMode::Region,
+                false,
+            ),
+            capture_item(
+                &self.with_shortcut(&tr(CaptureMode::Screen.label()), "screen"),
+                CaptureMode::Screen,
+                false,
+            ),
+            capture_item(
+                &tr(CaptureMode::Monitor.label()),
+                CaptureMode::Monitor,
+                false,
+            ),
+            capture_item(
+                &self.with_shortcut(&tr(CaptureMode::ActiveWindow.label()), "active-window"),
+                CaptureMode::ActiveWindow,
+                false,
+            ),
+            capture_item(&tr(CaptureMode::Window.label()), CaptureMode::Window, false),
             SubMenu {
                 label: tr("Quick Copy").to_owned(),
                 submenu: vec![
-                    action_item(
-                        tr("Region to Clipboard").as_str(),
-                        TrayAction::Capture {
-                            mode: CaptureMode::Region,
-                            copy_only: true,
-                        },
+                    capture_item(
+                        &self.with_shortcut(&tr("Region to Clipboard"), "copy-region"),
+                        CaptureMode::Region,
+                        true,
                     ),
-                    action_item(
-                        tr("Current Screen to Clipboard").as_str(),
-                        TrayAction::Capture {
-                            mode: CaptureMode::Monitor,
-                            copy_only: true,
-                        },
+                    capture_item(
+                        &self.with_shortcut(&tr("Current Screen to Clipboard"), "copy-screen"),
+                        CaptureMode::Monitor,
+                        true,
                     ),
                 ],
                 ..Default::default()
@@ -241,6 +275,24 @@ mod tests {
             panic!("expected a standard item");
         };
         assert_eq!(item.label, "Rectangular Region");
+        (item.activate)(&mut tray);
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            TrayAction::Capture {
+                mode: CaptureMode::Region,
+                copy_only: false
+            }
+        );
+
+        tray.shortcuts = vec![("region", "Super+Shift+Print".to_owned())];
+        let menu = tray.menu();
+        let MenuItem::Standard(item) = &menu[2] else {
+            panic!("expected a standard item");
+        };
+        assert_eq!(
+            item.label,
+            "Rectangular Region\u{2003}\u{2003}Super+Shift+Print"
+        );
         (item.activate)(&mut tray);
         assert_eq!(
             rx.try_recv().unwrap(),

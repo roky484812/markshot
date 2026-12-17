@@ -463,6 +463,10 @@ Implementation notes (as built):
 - Captures started from the tray menu (and the launcher) wait 350 ms before
   grabbing the screen: the click arrives while the shell is still fading the
   menu out, and grabbing at once put the menu in the screenshot (fixed in 1.2.4).
+- Tray items show their keyboard shortcut after the label (`Rectangular Region
+  Super+Shift+Print`), including the Print key takeover's keys, and update when
+  the shortcuts change. It is part of the label text because GNOME's AppIndicator
+  extension ignores dbusmenu's `shortcut` property (added in 1.2.4).
 - Capture actions show a "Coming soon" notification until their phase lands.
 
 Done when: after install + login, the icon appears in the top bar; the

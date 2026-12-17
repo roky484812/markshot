@@ -64,6 +64,30 @@ impl Accel {
         parts.join("+")
     }
 
+    /// How the shortcut reads in a menu, e.g. `Super+Shift+S` or `Ctrl+Print`.
+    pub fn to_label(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for (flag, name) in [
+            (SUPER, "Super"),
+            (CONTROL, "Ctrl"),
+            (ALT, "Alt"),
+            (SHIFT, "Shift"),
+        ] {
+            if self.mods & flag != 0 {
+                parts.push(name.to_owned());
+            }
+        }
+        let mut key = self.key.clone();
+        if key.chars().count() == 1 {
+            key = key.to_uppercase();
+        } else if let Some(first) = key.get(..1) {
+            // Keysym names like `space` or `Return`: capitalise the first letter.
+            key = first.to_uppercase() + &key[1..];
+        }
+        parts.push(key);
+        parts.join("+")
+    }
+
     /// A key without modifiers that would stop normal typing (letters, digits,
     /// space, …). Keys like Print or F5 are fine alone.
     pub fn blocks_typing(&self) -> bool {
@@ -131,6 +155,15 @@ mod tests {
             Accel::parse("<Control>Print").unwrap().to_portal_trigger(),
             "CTRL+Print"
         );
+    }
+
+    #[test]
+    fn menu_labels() {
+        let label = |text| Accel::parse(text).unwrap().to_label();
+        assert_eq!(label("<Shift><Super>s"), "Super+Shift+S");
+        assert_eq!(label("<Control>Print"), "Ctrl+Print");
+        assert_eq!(label("<Alt>space"), "Alt+Space");
+        assert_eq!(label("Print"), "Print");
     }
 
     #[test]

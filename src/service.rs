@@ -83,7 +83,10 @@ impl Service {
             .map(|a| a.key)
             .chain([SHORTCUTS_ENABLED, TAKEOVER_PRINT_KEY])
         {
-            self.watch(key, |s| s.shortcuts.sync());
+            self.watch(key, |s| {
+                s.shortcuts.sync();
+                s.update_tray_shortcuts();
+            });
         }
         self.watch(CAPTURE_DELAY, |s| {
             let delay = settings::capture_delay(&s.settings);
@@ -149,11 +152,22 @@ impl Service {
                 settings::recent_captures(&self.settings),
             );
             match tray::spawn(tray) {
-                Ok(handle) => *self.tray.borrow_mut() = Some(handle),
+                Ok(handle) => {
+                    *self.tray.borrow_mut() = Some(handle);
+                    self.update_tray_shortcuts();
+                }
                 Err(err) => eprintln!("markshot: could not start the tray icon: {err}"),
             }
         } else if !wanted && let Some(handle) = self.tray.take() {
             handle.shutdown().wait();
+        }
+    }
+
+    /// Show the current keyboard shortcuts in the tray menu.
+    fn update_tray_shortcuts(&self) {
+        if let Some(handle) = self.tray.borrow().as_ref() {
+            let labels = shortcuts::labels(&self.settings);
+            handle.update(|tray| tray.shortcuts = labels);
         }
     }
 
