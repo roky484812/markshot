@@ -17,11 +17,11 @@ use image::RgbaImage;
 
 use crate::cli::CaptureMode;
 use crate::i18n::{fill, tr};
-use crate::output::{self, clipboard, command, notify, ocr, pin, save, toast::Toast};
+use crate::output::{self, clipboard, command, notify, pin, save, toast::Toast};
 use crate::overlay;
 use crate::settings::{
     AFTER_SAVE_COMMAND, AUTO_SAVE, COPY_TO_CLIPBOARD, FILENAME_TEMPLATE, INCLUDE_POINTER,
-    OCR_LANGUAGES, SHOW_NOTIFICATION,
+    SHOW_NOTIFICATION,
 };
 use geometry::Rect;
 
@@ -169,15 +169,17 @@ pub fn extract_text(app: &adw::Application, settings: &gio::Settings) {
     );
 }
 
-/// Recognise the text in `image` and put it on the clipboard.
+/// Report the text read from the selection. The overlay normally has copied it
+/// already; if it lost focus meanwhile, try again with a window of our own.
 async fn copy_text(
     app: &adw::Application,
     settings: &gio::Settings,
-    image: RgbaImage,
+    selected: overlay::Selected,
 ) -> Result<(), CaptureError> {
-    let picture = notify::thumbnail(&image);
-    let text = ocr::recognise(image, &settings.string(OCR_LANGUAGES))
-        .await
+    let picture = notify::thumbnail(&selected.image);
+    let text = selected
+        .text
+        .unwrap_or_else(|| Ok(String::new()))
         .map_err(CaptureError::Text)?;
     if text.is_empty() {
         notify::info(
@@ -188,14 +190,17 @@ async fn copy_text(
         );
         return Ok(());
     }
-    // Only a focused window may set the clipboard.
-    let toast = Toast::show(app);
-    let active = toast.wait_until_active(FOCUS_TIMEOUT).await;
-    if active {
-        clipboard::copy_text(app, &text);
+    let mut copied = selected.copied;
+    if !copied {
+        // Only a focused window may set the clipboard.
+        let toast = Toast::show(app);
+        copied = toast.wait_until_active(FOCUS_TIMEOUT).await;
+        if copied {
+            clipboard::copy_text(app, &text);
+        }
+        toast.close();
     }
-    toast.close();
-    if !active {
+    if !copied {
         eprintln!("markshot: the toast never got keyboard focus; clipboard not set");
         notify::info(
             app,
@@ -222,7 +227,7 @@ async fn finish_selection(
 ) -> Result<(), CaptureError> {
     match outcome {
         overlay::Outcome::Done(selected) if selected.action == overlay::Action::Text => {
-            copy_text(app, settings, selected.image).await
+            copy_text(app, settings, selected).await
         }
         overlay::Outcome::Done(selected) if selected.action == overlay::Action::Pin => {
             pin::show(app, &selected.image);

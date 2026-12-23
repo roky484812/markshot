@@ -33,7 +33,7 @@ use crate::i18n::tr;
 use crate::output::{clipboard, ocr};
 use crate::settings::{
     self, CAPTURE_DELAY, COPY_TO_CLIPBOARD, INCLUDE_POINTER, LAST_REGION, LAUNCHER_MODE,
-    MARKER_COLOR, MARKER_WIDTH, REMEMBER_LAST_REGION, SHOW_MAGNIFIER,
+    MARKER_COLOR, MARKER_WIDTH, OCR_LANGUAGES, REMEMBER_LAST_REGION, SHOW_MAGNIFIER,
 };
 use action_bar::BarAction;
 use launcher_bar::{LaunchMode, LauncherBar, LauncherEvent};
@@ -78,9 +78,12 @@ pub enum Action {
 pub struct Selected {
     pub image: RgbaImage,
     pub action: Action,
-    /// Whether the image was already put on the clipboard (done while the
-    /// overlay still had focus, which GNOME requires).
+    /// Whether the image (or, for [`Action::Text`], its text) was already put
+    /// on the clipboard (done while the overlay still had focus, which GNOME
+    /// requires).
     pub copied: bool,
+    /// What reading the text gave; only for [`Action::Text`].
+    pub text: Option<Result<String, String>>,
 }
 
 /// A launcher capture with a delay: the area to grab again after the countdown.
@@ -1141,6 +1144,10 @@ fn handle_key(
     modifiers: gdk::ModifierType,
 ) -> glib::Propagation {
     if shared.borrow().busy {
+        // Reading text can take a moment: let Esc give up.
+        if keyval == gdk::Key::Escape {
+            finish(shared, None);
+        }
         return glib::Propagation::Stop;
     }
     // Keys the text entry didn't use end typing (Esc) or pass through.
@@ -1455,20 +1462,52 @@ fn accept(shared: &Shared, action: Action) {
             return;
         };
         let image = burn_in_markers(&shared.borrow(), rect, image);
+        // Read the text before closing: a window opened afterwards may not get
+        // focus from GNOME, and without focus the text can't be copied.
+        let text = if action == Action::Text {
+            show_reading(&shared);
+            let languages = shared.borrow().settings.string(OCR_LANGUAGES);
+            let text = ocr::recognise(image.clone(), &languages).await;
+            if shared.borrow().sender.is_none() {
+                return; // cancelled meanwhile
+            }
+            Some(text)
+        } else {
+            None
+        };
         let focused = shared.borrow().screens.iter().any(|s| s.window.is_active());
-        let copied = copy && focused;
-        if copied {
-            clipboard::copy(&app, &clipboard::texture(&image));
-        }
+        let copied = match &text {
+            Some(Ok(text)) if focused && !text.is_empty() => {
+                clipboard::copy_text(&app, text);
+                true
+            }
+            Some(_) => false,
+            None if copy && focused => {
+                clipboard::copy(&app, &clipboard::texture(&image));
+                true
+            }
+            None => false,
+        };
         finish(
             &shared,
             Some(Outcome::Done(Selected {
                 image,
                 action,
                 copied,
+                text,
             })),
         );
     });
+}
+
+/// Say that the text is being read, in place of the hint.
+fn show_reading(shared: &Shared) {
+    for screen in &shared.borrow().screens {
+        screen
+            .hint
+            .set_label(&tr("Reading the text…  ·  Esc to cancel"));
+        screen.hint.set_visible(true);
+    }
 }
 
 /// The Pixelate mosaic of `desktop` (covering `layout`, logical) and where it

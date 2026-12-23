@@ -77,31 +77,31 @@ msgstr ""
 msgid "Could not read the text: {}"
 msgstr ""
 
-#: src/capture/mod.rs:185
+#: src/capture/mod.rs:187
 msgid "No text found"
 msgstr ""
 
-#: src/capture/mod.rs:186
+#: src/capture/mod.rs:188
 msgid "Try a larger or sharper area, or check the text languages in Preferences."
 msgstr ""
 
-#: src/capture/mod.rs:202 src/capture/mod.rs:476
+#: src/capture/mod.rs:207 src/capture/mod.rs:481
 msgid "Couldn't copy: MarkShot didn't get focus"
 msgstr ""
 
-#: src/capture/mod.rs:203 src/capture/mod.rs:477
+#: src/capture/mod.rs:208 src/capture/mod.rs:482
 msgid "Try again."
 msgstr ""
 
-#: src/capture/mod.rs:209
+#: src/capture/mod.rs:214
 msgid "Text copied to clipboard"
 msgstr ""
 
-#: src/capture/mod.rs:210 src/capture/mod.rs:502
+#: src/capture/mod.rs:215 src/capture/mod.rs:507
 msgid "Paste it with Ctrl+V."
 msgstr ""
 
-#: src/capture/mod.rs:501
+#: src/capture/mod.rs:506
 msgid "Copied to clipboard"
 msgstr ""
 
@@ -339,20 +339,24 @@ msgid_plural "{} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/overlay/mod.rs:542
+#: src/overlay/mod.rs:545
 msgid "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:544
+#: src/overlay/mod.rs:547
 msgid "Select an area with text  ·  Enter to copy the text  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:546
+#: src/overlay/mod.rs:549
 msgid "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
 msgstr ""
 
-#: src/overlay/mod.rs:548
+#: src/overlay/mod.rs:551
 msgid "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
+msgstr ""
+
+#: src/overlay/mod.rs:1508
+msgid "Reading the text…  ·  Esc to cancel"
 msgstr ""
 
 #: src/overlay/toolbar.rs:88
