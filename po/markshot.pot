@@ -175,15 +175,15 @@ msgstr ""
 msgid "Try Again"
 msgstr ""
 
-#: src/output/ocr.rs:31
+#: src/output/ocr.rs:32
 msgid "tesseract isn't installed."
 msgstr ""
 
-#: src/output/ocr.rs:37
+#: src/output/ocr.rs:38
 msgid "preparing the image crashed."
 msgstr ""
 
-#: src/output/ocr.rs:69
+#: src/output/ocr.rs:70
 #, no-c-format
 msgid "tesseract failed: {}"
 msgstr ""
