@@ -4,6 +4,8 @@ A Spectacle-style screenshot and annotation app for Debian-based Linux
 (Ubuntu 24.04+, Debian 13+, Linux Mint 22+, Pop!_OS 24.04+), written in Rust
 with GTK4 and libadwaita.
 
+![MarkShot demo: press Super+Shift+Print, drag to select a chart, add a box, an arrow and a note, capture it, then paste it into a ticket](docs/markshot-demo.gif)
+
 ## Features
 
 **Capture**
