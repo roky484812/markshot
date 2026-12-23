@@ -24,6 +24,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.1" date="2026-12-24">
+      <description>
+        <p>Copy Text now works right after installing, and no longer fails to copy when reading the text takes a moment.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-17">
       <description>
         <p>First public release: capture a region, a screen or a window, mark it up, then copy, save, pin or copy the text, from a launcher, global shortcuts or the top-bar icon.</p>

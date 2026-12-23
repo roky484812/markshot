@@ -1,3 +1,11 @@
+markshot (1.0.1-1) unstable; urgency=medium
+
+  * Copy Text: fix "Couldn't copy: MarkShot didn't get focus" when reading
+    the text takes a moment; show that it is being read, and let Esc cancel.
+  * Install tesseract-ocr with MarkShot, so Copy Text works right away.
+
+ -- Hasanuzzaman Roky <roky484812@gmail.com>  Thu, 24 Dec 2026 00:29:14 +0600
+
 markshot (1.0.0-1) unstable; urgency=medium
 
   * First public release.

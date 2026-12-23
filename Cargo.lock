@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "markshot"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ashpd",
  "async-channel",
