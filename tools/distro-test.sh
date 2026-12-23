@@ -31,6 +31,7 @@ test -f /etc/xdg/autostart/io.github.roky.MarkShot-autostart.desktop
 test -f /usr/share/metainfo/io.github.roky.MarkShot.metainfo.xml
 dpkg-deb -c "/dist/'"$deb"'" | grep -q "usr/share/man/man1/markshot.1.gz"  # minimal images skip man pages
 test -f /usr/share/gnome-shell/extensions/markshot-helper@roky.github.io/extension.js
+tesseract --list-langs | grep -qx eng  # Copy Text works out of the box
 ldd /usr/bin/markshot | grep "not found" && exit 1
 apt-get remove -y -qq markshot >/dev/null
 test ! -e /usr/bin/markshot

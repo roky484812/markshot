@@ -1,4 +1,5 @@
-//! Text recognition with `tesseract` (optional: `Suggests: tesseract-ocr`).
+//! Text recognition with `tesseract` (the package depends on `tesseract-ocr`;
+//! builds from source may lack it).
 
 use std::ffi::OsStr;
 use std::path::PathBuf;

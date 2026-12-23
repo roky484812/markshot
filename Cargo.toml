@@ -56,9 +56,8 @@ extended-description = """\
 MarkShot is a Spectacle-style screenshot tool for GNOME and other desktops. \
 Capture a region, a screen or a window, copy it straight to the clipboard, \
 or annotate it before saving."""
-depends = "$auto, libglib2.0-bin, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend"
+depends = "$auto, libglib2.0-bin, xdg-desktop-portal, xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-xapp | xdg-desktop-portal-gtk | xdg-desktop-portal-backend, tesseract-ocr"
 recommends = "gnome-shell-extension-appindicator | ubuntu-desktop | plasma-workspace"
-suggests = "tesseract-ocr"
 assets = [
     ["target/release/markshot", "usr/bin/", "755"],
     ["data/io.github.roky.MarkShot.desktop", "usr/share/applications/", "644"],

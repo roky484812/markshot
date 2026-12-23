@@ -1117,6 +1117,12 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
   - Tested in the headless GNOME session with tesseract 5.5 unpacked into a
     private folder (not installed): Copy Text put the right text on the
     clipboard; Pin opened, moved, zoomed, showed its menu and closed.
+
+  Changed 2026-12-24:
+  - `tesseract-ocr` is now a `Depends:`, not a `Suggests:` (about 6 MB with
+    English), so Copy Text works right after installing.
+  - The text is read and copied before the overlay closes. A window opened
+    after a slow read didn't get focus from GNOME, so the copy failed.
 - **Run a command after saving** (`after-save-command`, e.g. an upload
   script): run with the file path as `%f`; the first line it prints (e.g. a
   URL) is shown in a notification with an Open button.

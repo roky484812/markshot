@@ -28,8 +28,8 @@ with GTK4 and libadwaita.
 - Copy to the clipboard, save automatically, or both. Files are PNG, JPEG or
   WebP, with your own folder and file-name pattern.
 - A notification with Open and Show in Folder.
-- **Copy Text** reads the text in a selection and copies it (needs
-  `tesseract-ocr`).
+- **Copy Text** reads the text in a selection and copies it. English works out
+  of the box.
 - **Pin** keeps a capture on screen as a small, zoomable window.
 - **Run After Saving** runs your own command on each file, such as an upload
   script; a link it prints shows up in the notification.
@@ -137,10 +137,17 @@ undo and redo every change. Right-click returns to Select.
 The selection's bar (and the launcher) has two more buttons:
 
 - **Copy Text** (Ctrl+T) reads the text in the selection and copies it, using
-  [tesseract](https://github.com/tesseract-ocr/tesseract). Install it with
-  `sudo apt install tesseract-ocr` (plus `tesseract-ocr-deu` etc. for other
-  languages, set in **Preferences → Capture → Text Recognition**, e.g.
-  `eng+deu`). Without tesseract the button is hidden.
+  [tesseract](https://github.com/tesseract-ocr/tesseract), which is installed
+  with MarkShot and reads English. To read Bangla (Bengali) too, install its
+  language data:
+
+  ```sh
+  sudo apt install tesseract-ocr-ben
+  ```
+
+  then set **Preferences → Capture → Text Recognition** to `eng+ben`. Other
+  languages work the same way (`tesseract-ocr-deu` and `eng+deu` for German).
+  If you built MarkShot yourself without tesseract, the button is hidden.
   `markshot --extract-text` selects a region and copies its text directly.
 - **Pin** (Ctrl+P) keeps the selection on screen in a small borderless
   window: drag to move it, scroll or +/- to zoom (0 resets), Ctrl+C to copy,
