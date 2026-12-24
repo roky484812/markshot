@@ -127,7 +127,7 @@ pub async fn pointer() -> Option<(f64, f64)> {
 /// without GNOME's flash and shutter sound. `None` if the helper isn't
 /// running or can't.
 pub async fn helper_screenshot() -> Option<Vec<u8>> {
-    let reply = helper_call_with("Screenshot", "(s)", SCREENSHOT_TIMEOUT).await?;
+    let reply = helper_call_with("Screenshot", None, "(s)", SCREENSHOT_TIMEOUT).await?;
     let (path,) = reply.get::<(String,)>()?;
     let file = gio::File::for_path(&path);
     let bytes = file
@@ -139,6 +139,22 @@ pub async fn helper_screenshot() -> Option<Vec<u8>> {
         eprintln!("markshot: could not remove {path}: {err}");
     }
     bytes
+}
+
+/// Keep `window` (already presented) above other windows. Wayland apps can't
+/// do that themselves, so the helper (version 3 and later) does; without it
+/// nothing happens.
+pub fn keep_above(window: &gtk::Window) {
+    if source() != Source::GnomeHelper {
+        return;
+    }
+    // Make sure GNOME knows the window before the helper looks for it.
+    WidgetExt::display(window).sync();
+    let title = window.title().unwrap_or_default();
+    glib::spawn_future_local(async move {
+        let args = (title.as_str(),).to_variant();
+        helper_call_with("KeepAbove", Some(&args), "()", TIMEOUT).await;
+    });
 }
 
 /// The helper's interface version, if it is running (anyone may read it).
@@ -161,10 +177,15 @@ pub async fn helper_version() -> Option<u32> {
 }
 
 async fn helper_call(method: &str, reply: &str) -> Option<glib::Variant> {
-    helper_call_with(method, reply, TIMEOUT).await
+    helper_call_with(method, None, reply, TIMEOUT).await
 }
 
-async fn helper_call_with(method: &str, reply: &str, timeout: Duration) -> Option<glib::Variant> {
+async fn helper_call_with(
+    method: &str,
+    args: Option<&glib::Variant>,
+    reply: &str,
+    timeout: Duration,
+) -> Option<glib::Variant> {
     // The session connection GApplication uses, so the helper sees the
     // owner of MarkShot's bus name.
     let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;
@@ -174,7 +195,7 @@ async fn helper_call_with(method: &str, reply: &str, timeout: Duration) -> Optio
             HELPER_PATH,
             HELPER_IFACE,
             method,
-            None,
+            args,
             Some(glib::VariantTy::new(reply).ok()?),
             gio::DBusCallFlags::NO_AUTO_START,
             timeout.as_millis() as i32,

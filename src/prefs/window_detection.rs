@@ -101,11 +101,12 @@ fn describe(state: &Helper) -> String {
     match state {
         Helper::Running => {
             "On: hover over a window in the launcher's Window mode to pick it. Screenshots \
-             are taken without GNOME's flash and shutter sound."
+             are taken without GNOME's flash and shutter sound, and pinned ones stay on top."
                 .into()
         }
-        Helper::Off => "Turn on the MarkShot Helper extension so MarkShot can find windows \
-                        and take screenshots without GNOME's flash and shutter sound. Without \
+        Helper::Off => "Turn on the MarkShot Helper extension so MarkShot can find windows, \
+                        take screenshots without GNOME's flash and shutter sound and keep \
+                        pinned ones on top. Without \
                         it, window capture uses GNOME's own screenshot tool."
             .into(),
         Helper::Broken(why) => fill(

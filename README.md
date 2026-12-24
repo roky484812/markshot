@@ -151,9 +151,10 @@ The selection's bar (and the launcher) has two more buttons:
   `markshot --extract-text` selects a region and copies its text directly.
 - **Pin** (Ctrl+P) keeps the selection on screen in a small borderless
   window: drag to move it, scroll or +/- to zoom (0 resets), Ctrl+C to copy,
-  right-click for a menu, Esc or a double-click to close. Wayland doesn't let
-  apps keep themselves above others; on GNOME use Alt+Space → **Always on
-  Top**.
+  right-click for a menu, Esc or a double-click to close. On GNOME (Wayland)
+  it stays above other windows when the *MarkShot Helper* is on (see
+  [Window capture](#window-capture)). Without it, and on other desktops, use
+  the window menu's **Always on Top** (Alt+Space on GNOME).
 
 Both use what is on screen when you press them, so the delay doesn't apply.
 
@@ -181,7 +182,8 @@ depends on the session:
   Window Detection** (right after installing, log out and back in once so
   GNOME finds it). It tells MarkShot where windows and the pointer are, and
   takes screenshots without GNOME's flash and shutter sound (the screenshot
-  portal always plays them); it answers nobody else. Then the launcher's **Window** mode (Alt+W)
+  portal always plays them), and keeps pinned screenshots on top; it answers
+  nobody else. Then the launcher's **Window** mode (Alt+W)
   highlights the window under the pointer and a click picks it.
 - **X11 sessions:** windows are found directly; nothing to turn on.
 - **Elsewhere** (or with the helper off): window capture opens the desktop's

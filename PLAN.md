@@ -1123,6 +1123,11 @@ Commits (branch `phase-10-release`, tag **`v1.0.0`**):
     English), so Copy Text works right after installing.
   - The text is read and copied before the overlay closes. A window opened
     after a slow read didn't get focus from GNOME, so the copy failed.
+  - A pin stays above other windows by itself on GNOME when the MarkShot
+    Helper is on: helper version 3 adds `KeepAbove(title)`, which raises
+    MarkShot's own windows only. The capture overlay asks for it too, or an
+    older pin would cover it. Without the helper, and on other desktops,
+    the window menu's "Always on Top" is still the way.
 - **Run a command after saving** (`after-save-command`, e.g. an upload
   script): run with the file path as `%f`; the first line it prints (e.g. a
   URL) is shown in a notification with an Open button.

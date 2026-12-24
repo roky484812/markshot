@@ -502,6 +502,8 @@ pub async fn select_region(
     refresh(&shared);
     for window in windows {
         window.present();
+        // Or a pinned screenshot would cover the overlay.
+        capture::windows::keep_above(&window);
     }
 
     receiver.recv().await.ok().flatten()

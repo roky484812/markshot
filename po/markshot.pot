@@ -188,19 +188,19 @@ msgstr ""
 msgid "tesseract failed: {}"
 msgstr ""
 
-#: src/output/pin.rs:37
+#: src/output/pin.rs:38
 msgid "MarkShot: Pinned Screenshot"
 msgstr ""
 
-#: src/output/pin.rs:96 src/overlay/action_bar.rs:69 src/overlay/launcher_bar.rs:233
+#: src/output/pin.rs:97 src/overlay/action_bar.rs:69 src/overlay/launcher_bar.rs:233
 msgid "Copy"
 msgstr ""
 
-#: src/output/pin.rs:97
+#: src/output/pin.rs:98
 msgid "Actual Size"
 msgstr ""
 
-#: src/output/pin.rs:98
+#: src/output/pin.rs:99
 msgid "Close"
 msgstr ""
 
@@ -339,23 +339,23 @@ msgid_plural "{} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/overlay/mod.rs:545
+#: src/overlay/mod.rs:547
 msgid "Select an area to copy  ·  Enter to copy  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:547
+#: src/overlay/mod.rs:549
 msgid "Select an area with text  ·  Enter to copy the text  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:549
+#: src/overlay/mod.rs:551
 msgid "Drag to select an area  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to close"
 msgstr ""
 
-#: src/overlay/mod.rs:551
+#: src/overlay/mod.rs:553
 msgid "Drag to select an area, then mark it up  ·  Enter to capture  ·  Ctrl+C to copy  ·  Esc to cancel"
 msgstr ""
 
-#: src/overlay/mod.rs:1508
+#: src/overlay/mod.rs:1510
 msgid "Reading the text…  ·  Esc to cancel"
 msgstr ""
 
@@ -634,20 +634,20 @@ msgstr ""
 msgid "Checking…"
 msgstr ""
 
-#: src/prefs/window_detection.rs:112
+#: src/prefs/window_detection.rs:113
 #, no-c-format
 msgid "The MarkShot Helper extension isn't working: {}"
 msgstr ""
 
-#: src/prefs/window_detection.rs:145
+#: src/prefs/window_detection.rs:146
 msgid "it failed to start"
 msgstr ""
 
-#: src/prefs/window_detection.rs:146
+#: src/prefs/window_detection.rs:147
 msgid "it doesn't support this GNOME version"
 msgstr ""
 
-#: src/prefs/window_detection.rs:148
+#: src/prefs/window_detection.rs:149
 msgid "it doesn't answer"
 msgstr ""
 

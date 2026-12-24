@@ -2,9 +2,9 @@
 //! keep a reference in view while working.
 //!
 //! Drag to move, scroll (or +/-) to zoom, Ctrl+C to copy, Esc or a
-//! double-click to close; right-click for a menu. Wayland doesn't let apps
-//! keep themselves on top: use the desktop's "Always on Top" (Alt+Space on
-//! GNOME).
+//! double-click to close; right-click for a menu. It stays above other
+//! windows on GNOME with the MarkShot Helper; elsewhere Wayland doesn't let
+//! apps do that, so use the desktop's "Always on Top".
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,6 +14,7 @@ use gtk::{gdk, gio, glib};
 use image::RgbaImage;
 
 use super::clipboard;
+use crate::capture::windows;
 use crate::i18n::tr;
 
 /// Largest share of the screen a pinned image starts at.
@@ -165,6 +166,7 @@ pub fn show(app: &adw::Application, image: &RgbaImage) {
     }
 
     window.present();
+    windows::keep_above(&window);
 }
 
 /// The `pin.copy` and `pin.close` actions.

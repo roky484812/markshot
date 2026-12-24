@@ -1,7 +1,8 @@
 // MarkShot Helper: tells MarkShot where windows and the pointer are, so it
 // can capture a window on Wayland (apps can't find that out themselves), and
 // takes screenshots for it without the flash and shutter sound GNOME's
-// screenshot portal always adds. It has no UI. Only the running MarkShot app
+// screenshot portal always adds. It also keeps MarkShot's pinned screenshots
+// above other windows. It has no UI. Only the running MarkShot app
 // (the owner of its bus name) may ask: window titles and the screen can be
 // private.
 
@@ -15,7 +16,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const APP_ID = 'io.github.roky.MarkShot';
 const BUS_NAME = 'io.github.roky.MarkShot.Helper';
 const OBJECT_PATH = '/io/github/roky/MarkShot/Helper';
-const VERSION = 2;
+const VERSION = 3;
 
 Gio._promisify(Shell.Screenshot.prototype, 'screenshot');
 
@@ -38,6 +39,12 @@ const IFACE = `<node>
     <method name="Screenshot">
       <arg type="s" name="path" direction="out"/>
     </method>
+    <!-- Since version 3. Keeps MarkShot's windows with this title above
+         others, once per window: switching off "Always on Top" in a window's
+         menu lasts. -->
+    <method name="KeepAbove">
+      <arg type="s" name="title" direction="in"/>
+    </method>
     <property name="Version" type="u" access="read"/>
   </interface>
 </node>`;
@@ -52,6 +59,7 @@ const WINDOW_TYPES = [
 class Helper {
     constructor() {
         this._client = null;
+        this._raised = new WeakSet();
         this._watch = Gio.bus_watch_name_on_connection(
             Gio.DBus.session, APP_ID, Gio.BusNameWatcherFlags.NONE,
             (_connection, _name, owner) => {
@@ -114,6 +122,20 @@ class Helper {
         } catch (e) {
             invocation.return_error_literal(Gio.DBusError, Gio.DBusError.FAILED, e.message);
         }
+    }
+
+    KeepAboveAsync([title], invocation) {
+        if (!this._allowed(invocation))
+            return;
+        for (const actor of global.get_window_actors()) {
+            const window = actor.get_meta_window();
+            if (window?.get_wm_class() !== APP_ID || window.get_title() !== title ||
+                this._raised.has(window))
+                continue;
+            this._raised.add(window);
+            window.make_above();
+        }
+        invocation.return_value(null);
     }
 
     _allowed(invocation) {
